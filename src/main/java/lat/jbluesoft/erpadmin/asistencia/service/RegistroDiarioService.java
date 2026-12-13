@@ -1,6 +1,7 @@
 package lat.jbluesoft.erpadmin.asistencia.service;
 
 import lat.jbluesoft.erpadmin.asistencia.dto.ConsolidadoRegistroDTO;
+import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaBloqueDTO.RegistroIndividualDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.ResumenRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
@@ -18,7 +19,19 @@ public interface RegistroDiarioService {
     List<RegistroDiario> listarPorDepartamentoYFecha(Integer idDepartamento, LocalDate fecha);
     List<RegistroDiario> listarPorFecha(LocalDate fecha);
     RegistroDiario guardar(RegistroDiario registroDiario);
-    List<RegistroDiario> guardarRegistrosEnBloque(List<RegistroDiario> registros);
+
+    /**
+     * Guarda el registro de asistencia de un departamento en una fecha, en
+     * una sola transacción. idDepartamento debe venir del contexto de quien
+     * actúa (AlcanceSucursal.contexto), nunca de la petición.
+     *
+     * Cada persona debe existir, pertenecer hoy a idDepartamento y aparecer
+     * una sola vez; cada ocurrencia debe existir. Si alguna fila falla se
+     * lanza {@link RegistroAsistenciaRechazadoException} y no se guarda nada.
+     */
+    List<RegistroDiario> guardarRegistrosEnBloque(Integer idDepartamento, LocalDate fechaRegistro,
+                                                  List<RegistroIndividualDTO> filas, String creadoPor);
+
     void eliminar(Integer id);
     List<RegistroDiario> listarPorPersonalYFecha(Integer idPersonal, LocalDate fecha);
 
@@ -82,16 +95,23 @@ public interface RegistroDiarioService {
     List<RegistroDiario> obtenerOcurrenciasUltimoRegistro(Integer idDepartamento);
 
     /**
-     * Actualiza un registro existente
-     * NO elimina y vuelve a crear, sino que hace UPDATE de los registros existentes
-     * preservando id_registro, created_at y created_by
+     * Actualiza el registro guardado de un departamento en una fecha. Hace
+     * UPDATE de las filas existentes (conserva id_registro, created_at,
+     * created_by y el departamento histórico); solo cambian ocurrencia,
+     * fechas y detalle.
      *
-     * @param idDepartamento ID del departamento
+     * Solo se aceptan personas que están en ese registro guardado, aunque
+     * después se hayan movido de departamento. Un id ajeno al registro, una
+     * persona repetida o una ocurrencia inexistente lanzan
+     * {@link RegistroAsistenciaRechazadoException} y no se cambia nada.
+     *
+     * @param idDepartamento departamento del contexto de quien actúa
      * @param fechaRegistro Fecha del registro a actualizar
-     * @param datosActualizados Datos actualizados del registro (ocurrencia, fechas, detalles)
+     * @param filas Datos nuevos por persona (ocurrencia, fechas, detalle)
      * @return Lista de registros actualizados
      */
-    List<RegistroDiario> actualizarRegistro(Integer idDepartamento, LocalDate fechaRegistro, List<RegistroDiario> datosActualizados);
+    List<RegistroDiario> actualizarRegistro(Integer idDepartamento, LocalDate fechaRegistro,
+                                            List<RegistroIndividualDTO> filas);
 
     /**
      * Elimina todas las filas de un registro específico

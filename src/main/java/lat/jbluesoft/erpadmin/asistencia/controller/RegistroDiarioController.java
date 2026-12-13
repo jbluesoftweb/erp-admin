@@ -2,8 +2,10 @@ package lat.jbluesoft.erpadmin.asistencia.controller;
 
 import lat.jbluesoft.erpadmin.core.util.MensajesError;
 import lat.jbluesoft.erpadmin.asistencia.dto.ConsolidadoRegistroDTO;
+import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaBloqueDTO.RegistroIndividualDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.ResumenRegistroDTO;
+import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
 import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
 import lat.jbluesoft.erpadmin.asistencia.model.Ocurrencia;
 import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
@@ -47,6 +49,7 @@ public class RegistroDiarioController {
     private final DepartamentoService departamentoService;
     private final SpringTemplateEngine templateEngine;
     private final PdfGeneratorService pdfGeneratorService;
+    private final AlcanceSucursal alcanceSucursal;
 
     /**
      * Muestra la página de registro de asistencia
@@ -143,8 +146,8 @@ public class RegistroDiarioController {
 
             log.info("Iniciando guardado en bloque de registro de asistencia para fecha: {}", fechaRegistro);
 
-            // Obtener datos del usuario
-            Integer idDepartamento = userDetails.getIdDepartamento();
+            // El departamento sale del contexto de quien actúa, nunca de la petición
+            Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
             String codigoUsuario = userDetails.getUsername();
 
             if (!userDetails.hasRole("ADMIN_SYS")
@@ -178,101 +181,16 @@ public class RegistroDiarioController {
                 return "redirect:/asistencia/registrar";
             }
 
-            // Obtener todos los parámetros del request
-            Map<String, String[]> paramMap = request.getParameterMap();
+            List<RegistroIndividualDTO> filas = leerFilas(request);
 
-            // Construir lista de registros
-            List<RegistroDiario> registrosParaGuardar = new ArrayList<>();
-
-            // Contar cuántos registros hay buscando el patrón registros[N].idPersonal
-            int maxIndex = -1;
-            for (String key : paramMap.keySet()) {
-                if (key.startsWith("registros[") && key.contains("].idPersonal")) {
-                    String indexStr = key.substring(key.indexOf('[') + 1, key.indexOf(']'));
-                    int index = Integer.parseInt(indexStr);
-                    if (index > maxIndex) maxIndex = index;
-                }
-            }
-
-            log.info("Total registros detectados: {}", maxIndex + 1);
-
-            // Procesar cada registro
-            for (int i = 0; i <= maxIndex; i++) {
-                String idPersonalStr = request.getParameter("registros[" + i + "].idPersonal");
-                String idOcurrenciaStr = request.getParameter("registros[" + i + "].idOcurrencia");
-
-                if (idPersonalStr == null || idOcurrenciaStr == null) {
-                    continue; // Saltar si no hay datos
-                }
-
-                Integer idPersonal = Integer.parseInt(idPersonalStr);
-                Integer idOcurrencia = Integer.parseInt(idOcurrenciaStr);
-
-                // Obtener personal
-                Personal personal = personalService.obtenerPorId(idPersonal)
-                        .orElseThrow(() -> new RuntimeException("Personal no encontrado: " + idPersonal));
-
-                // Obtener ocurrencia
-                Ocurrencia ocurrencia = ocurrenciaService.obtenerPorId(idOcurrencia)
-                        .orElseThrow(() -> new RuntimeException("Ocurrencia no encontrada: " + idOcurrencia));
-
-                // Crear entidad RegistroDiario
-                RegistroDiario registro = new RegistroDiario();
-
-                // Campos básicos
-                registro.setFechaRegistro(fechaRegistro);
-                registro.setPersonal(personal);
-                registro.setCodigo(personal.getCodigo());
-                registro.setAntiguedad(personal.getAntiguedad());
-                registro.setDepartamento(personal.getDepartamento());
-
-                // Snapshots históricos
-                registro.setNivel(personal.getNivel());
-                registro.setNivelSnapshot(personal.getNivel().getDescripcionCorta());
-                registro.setEspecialidad(personal.getEspecialidad());
-                registro.setEspecialidadSnapshot(personal.getEspecialidad().getDescripcionCorta());
-                registro.setFullName(personal.getApPat() + " " +
-                        personal.getApMat() + " " +
-                        personal.getNombres());
-
-                // Ocurrencia
-                registro.setOcurrencia(ocurrencia);
-
-                // Auditoría
-                registro.setCreatedBy(codigoUsuario);
-
-                // Solo asignar fechas y detalle si la ocurrencia NO es "Asistió" (código ASI)
-                if (!ocurrencia.esAsistencia()) {
-                    String fechaInicioStr = request.getParameter("registros[" + i + "].fechaInicio");
-                    String fechaTerminoStr = request.getParameter("registros[" + i + "].fechaTermino");
-                    String detalle = request.getParameter("registros[" + i + "].detalle");
-
-                    if (fechaInicioStr != null && !fechaInicioStr.isEmpty()) {
-                        registro.setFechaInicio(LocalDate.parse(fechaInicioStr));
-                    }
-                    if (fechaTerminoStr != null && !fechaTerminoStr.isEmpty()) {
-                        registro.setFechaTermino(LocalDate.parse(fechaTerminoStr));
-                    }
-                    if (detalle != null && !detalle.isEmpty()) {
-                        registro.setDetalle(detalle);
-                    }
-                } else {
-                    // Para "Asistió", dejar fechas y detalle en null
-                    registro.setFechaInicio(null);
-                    registro.setFechaTermino(null);
-                    registro.setDetalle(null);
-                }
-
-                registrosParaGuardar.add(registro);
-            }
-
-            // Guardar TODO en una sola transacción
-            log.info("Guardando {} registros de asistencia...", registrosParaGuardar.size());
-            registroDiarioService.guardarRegistrosEnBloque(registrosParaGuardar);
+            // Valida y guarda TODO en una sola transacción: si una fila falla, no se guarda nada
+            log.info("Guardando {} registros de asistencia...", filas.size());
+            List<RegistroDiario> guardados = registroDiarioService.guardarRegistrosEnBloque(
+                    idDepartamento, fechaRegistro, filas, codigoUsuario);
 
             log.info("Registro de asistencia guardado exitosamente para la fecha: {}", fechaRegistro);
             redirectAttributes.addFlashAttribute("success",
-                    "Registro de asistencia guardado exitosamente. Total registros: " + registrosParaGuardar.size());
+                    "Registro de asistencia guardado exitosamente. Total registros: " + guardados.size());
 
             // Redirigir a la página de impresión
             return "redirect:/asistencia/imprimir";
@@ -418,9 +336,8 @@ public class RegistroDiarioController {
 
             log.info("Iniciando actualización de registro de asistencia para fecha: {}", fechaRegistro);
 
-            // Obtener datos del usuario
-            Integer idDepartamento = userDetails.getIdDepartamento();
-            String codigoUsuario = userDetails.getUsername();
+            // El departamento sale del contexto de quien actúa, nunca de la petición
+            Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
 
             // VALIDACIÓN: Verificar que sea el último registro
             LocalDate fechaUltimoRegistro = registroDiarioService.obtenerFechaUltimoRegistro(idDepartamento);
@@ -438,98 +355,15 @@ public class RegistroDiarioController {
                 return "redirect:/asistencia/actualizar";
             }
 
-            // Construir lista de nuevos registros (mismo código que guardar-bloque)
-            Map<String, String[]> paramMap = request.getParameterMap();
-            List<RegistroDiario> nuevosRegistros = new ArrayList<>();
+            List<RegistroIndividualDTO> filas = leerFilas(request);
 
-            // Detectar índices
-            int maxIndex = -1;
-            for (String key : paramMap.keySet()) {
-                if (key.startsWith("registros[") && key.contains("].idPersonal")) {
-                    String indexStr = key.substring(key.indexOf('[') + 1, key.indexOf(']'));
-                    int index = Integer.parseInt(indexStr);
-                    if (index > maxIndex) maxIndex = index;
-                }
-            }
-
-            log.info("Total registros detectados: {}", maxIndex + 1);
-
-            // Procesar cada registro
-            for (int i = 0; i <= maxIndex; i++) {
-                String idPersonalStr = request.getParameter("registros[" + i + "].idPersonal");
-                String idOcurrenciaStr = request.getParameter("registros[" + i + "].idOcurrencia");
-
-                if (idPersonalStr == null || idOcurrenciaStr == null) {
-                    continue;
-                }
-
-                Integer idPersonal = Integer.parseInt(idPersonalStr);
-                Integer idOcurrencia = Integer.parseInt(idOcurrenciaStr);
-
-                // Obtener personal
-                Personal personal = personalService.obtenerPorId(idPersonal)
-                        .orElseThrow(() -> new RuntimeException("Personal no encontrado: " + idPersonal));
-
-                // Obtener ocurrencia
-                Ocurrencia ocurrencia = ocurrenciaService.obtenerPorId(idOcurrencia)
-                        .orElseThrow(() -> new RuntimeException("Ocurrencia no encontrada: " + idOcurrencia));
-
-                // Crear entidad RegistroDiario
-                RegistroDiario registro = new RegistroDiario();
-
-                // Campos básicos
-                registro.setFechaRegistro(fechaRegistro);
-                registro.setPersonal(personal);
-                registro.setCodigo(personal.getCodigo());
-                registro.setAntiguedad(personal.getAntiguedad());
-                registro.setDepartamento(personal.getDepartamento());
-
-                // Snapshots históricos
-                registro.setNivel(personal.getNivel());
-                registro.setNivelSnapshot(personal.getNivel().getDescripcionCorta());
-                registro.setEspecialidad(personal.getEspecialidad());
-                registro.setEspecialidadSnapshot(personal.getEspecialidad().getDescripcionCorta());
-                registro.setFullName(personal.getApPat() + " " +
-                        personal.getApMat() + " " +
-                        personal.getNombres());
-
-                // Ocurrencia
-                registro.setOcurrencia(ocurrencia);
-
-                // Auditoría
-                registro.setCreatedBy(codigoUsuario);
-
-                // Solo asignar fechas y detalle si la ocurrencia NO es "Asistió" (código ASI)
-                if (!ocurrencia.esAsistencia()) {
-                    String fechaInicioStr = request.getParameter("registros[" + i + "].fechaInicio");
-                    String fechaTerminoStr = request.getParameter("registros[" + i + "].fechaTermino");
-                    String detalle = request.getParameter("registros[" + i + "].detalle");
-
-                    if (fechaInicioStr != null && !fechaInicioStr.isEmpty()) {
-                        registro.setFechaInicio(LocalDate.parse(fechaInicioStr));
-                    }
-                    if (fechaTerminoStr != null && !fechaTerminoStr.isEmpty()) {
-                        registro.setFechaTermino(LocalDate.parse(fechaTerminoStr));
-                    }
-                    if (detalle != null && !detalle.isEmpty()) {
-                        registro.setDetalle(detalle);
-                    }
-                } else {
-                    registro.setFechaInicio(null);
-                    registro.setFechaTermino(null);
-                    registro.setDetalle(null);
-                }
-
-                nuevosRegistros.add(registro);
-            }
-
-            // Actualizar (elimina el anterior y guarda los nuevos)
-            log.info("Actualizando registro con {} registros...", nuevosRegistros.size());
-            registroDiarioService.actualizarRegistro(idDepartamento, fechaRegistro, nuevosRegistros);
+            // Valida contra el registro guardado y actualiza en una sola transacción
+            log.info("Actualizando registro con {} registros...", filas.size());
+            registroDiarioService.actualizarRegistro(idDepartamento, fechaRegistro, filas);
 
             log.info("Registro actualizado exitosamente para la fecha: {}", fechaRegistro);
             redirectAttributes.addFlashAttribute("success",
-                    "Registro actualizado exitosamente. Total registros: " + nuevosRegistros.size());
+                    "Registro actualizado exitosamente. Total registros: " + filas.size());
 
             // Redirigir a la página de impresión (sin fecha)
             return "redirect:/asistencia/imprimir";
@@ -540,6 +374,46 @@ public class RegistroDiarioController {
                     MensajesError.GENERICO);
             return "redirect:/asistencia/actualizar";
         }
+    }
+
+    /**
+     * Lee las filas registros[N].* del formulario. Solo convierte texto a
+     * tipos; la validación (persona, departamento, repetidos, ocurrencia)
+     * la hace el servicio. Se omiten los índices sin persona u ocurrencia.
+     */
+    private static List<RegistroIndividualDTO> leerFilas(HttpServletRequest request) {
+        int maxIndex = -1;
+        for (String key : request.getParameterMap().keySet()) {
+            if (key.startsWith("registros[") && key.contains("].idPersonal")) {
+                String indexStr = key.substring(key.indexOf('[') + 1, key.indexOf(']'));
+                maxIndex = Math.max(maxIndex, Integer.parseInt(indexStr));
+            }
+        }
+
+        log.info("Total registros detectados: {}", maxIndex + 1);
+
+        List<RegistroIndividualDTO> filas = new ArrayList<>();
+        for (int i = 0; i <= maxIndex; i++) {
+            String prefijo = "registros[" + i + "].";
+            String idPersonalStr = request.getParameter(prefijo + "idPersonal");
+            String idOcurrenciaStr = request.getParameter(prefijo + "idOcurrencia");
+
+            if (idPersonalStr == null || idOcurrenciaStr == null) {
+                continue; // Saltar si no hay datos
+            }
+
+            filas.add(new RegistroIndividualDTO(
+                    Integer.parseInt(idPersonalStr),
+                    Integer.parseInt(idOcurrenciaStr),
+                    fechaOpcional(request.getParameter(prefijo + "fechaInicio")),
+                    fechaOpcional(request.getParameter(prefijo + "fechaTermino")),
+                    request.getParameter(prefijo + "detalle")));
+        }
+        return filas;
+    }
+
+    private static LocalDate fechaOpcional(String valor) {
+        return (valor == null || valor.isEmpty()) ? null : LocalDate.parse(valor);
     }
 
     /**

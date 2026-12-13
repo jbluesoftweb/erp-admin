@@ -2,6 +2,7 @@ package lat.jbluesoft.erpadmin.asistencia.service.impl;
 
 import lat.jbluesoft.erpadmin.asistencia.dto.ConsolidadoDepartamentoDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.ConsolidadoRegistroDTO;
+import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaBloqueDTO.RegistroIndividualDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.ResumenRegistroDTO;
 import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
@@ -10,6 +11,8 @@ import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
 import lat.jbluesoft.erpadmin.rrhh.model.Personal;
 import lat.jbluesoft.erpadmin.asistencia.repository.RegistroDiarioRepository;
 import lat.jbluesoft.erpadmin.rrhh.service.DepartamentoService;
+import lat.jbluesoft.erpadmin.asistencia.service.OcurrenciaService;
+import lat.jbluesoft.erpadmin.asistencia.service.RegistroAsistenciaRechazadoException;
 import lat.jbluesoft.erpadmin.asistencia.service.RegistroDiarioService;
 import lat.jbluesoft.erpadmin.rrhh.service.PersonalService;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +34,8 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
     private final PersonalService personalService;
 
     private final DepartamentoService departamentoService;
+
+    private final OcurrenciaService ocurrenciaService;
 
     // ========== MÉTODOS BÁSICOS EXISTENTES ==========
 
@@ -79,18 +84,55 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
     @Override
     @Transactional
-    public List<RegistroDiario> guardarRegistrosEnBloque(List<RegistroDiario> registros) {
-        log.info("Guardando {} registros en bloque (transacción única)", registros.size());
-
-        try {
-            List<RegistroDiario> registrosGuardados = registroDiarioRepository.saveAll(registros);
-            log.info("Registros guardados exitosamente: {}", registrosGuardados.size());
-            return registrosGuardados;
-
-        } catch (Exception e) {
-            log.error("Error al guardar registros en bloque. Ejecutando rollback...", e);
-            throw new RuntimeException("Error al guardar registros en bloque: " + e.getMessage(), e);
+    public List<RegistroDiario> guardarRegistrosEnBloque(Integer idDepartamento, LocalDate fechaRegistro,
+                                                         List<RegistroIndividualDTO> filas, String creadoPor) {
+        if (idDepartamento == null || fechaRegistro == null || filas == null) {
+            throw rechazo("datos del registro incompletos");
         }
+        log.info("Guardando {} registros en bloque (transacción única)", filas.size());
+
+        // Se valida y arma todo antes de escribir: si una fila falla, no se guarda ninguna.
+        Set<Integer> vistos = new HashSet<>();
+        List<RegistroDiario> registros = new ArrayList<>(filas.size());
+
+        for (RegistroIndividualDTO fila : filas) {
+            Integer idPersonal = idPersonalUnico(fila, vistos);
+
+            Personal personal = personalService.buscarPorId(idPersonal)
+                    .orElseThrow(() -> rechazo("persona inexistente"));
+
+            Departamento departamento = personal.getDepartamento();
+            if (departamento == null || !idDepartamento.equals(departamento.getIdDepartamento())) {
+                throw rechazo("persona de otro departamento");
+            }
+
+            Ocurrencia ocurrencia = ocurrenciaDe(fila);
+
+            RegistroDiario registro = new RegistroDiario();
+            registro.setFechaRegistro(fechaRegistro);
+            registro.setPersonal(personal);
+            registro.setCodigo(personal.getCodigo());
+            registro.setAntiguedad(personal.getAntiguedad());
+            registro.setDepartamento(departamento);
+
+            // Snapshots históricos
+            registro.setNivel(personal.getNivel());
+            registro.setNivelSnapshot(personal.getNivel().getDescripcionCorta());
+            registro.setEspecialidad(personal.getEspecialidad());
+            registro.setEspecialidadSnapshot(personal.getEspecialidad().getDescripcionCorta());
+            registro.setFullName(personal.getApPat() + " " +
+                    personal.getApMat() + " " +
+                    personal.getNombres());
+
+            registro.setCreatedBy(creadoPor);
+            aplicarOcurrencia(registro, ocurrencia, fila);
+
+            registros.add(registro);
+        }
+
+        List<RegistroDiario> registrosGuardados = registroDiarioRepository.saveAll(registros);
+        log.info("Registros guardados exitosamente: {}", registrosGuardados.size());
+        return registrosGuardados;
     }
 
     @Override
@@ -174,53 +216,103 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
     @Override
     @Transactional
-    public List<RegistroDiario> actualizarRegistro(Integer idDepartamento, LocalDate fechaRegistro, List<RegistroDiario> datosActualizados) {
+    public List<RegistroDiario> actualizarRegistro(Integer idDepartamento, LocalDate fechaRegistro,
+                                                   List<RegistroIndividualDTO> filas) {
         log.info("Actualizando registro de departamento: {} fecha: {}", idDepartamento, fechaRegistro);
 
-        try {
-            // 1. Obtener los registros EXISTENTES de la BD
-            List<RegistroDiario> registrosExistentes = registroDiarioRepository
-                    .findByDepartamento_IdDepartamentoAndFechaRegistro(idDepartamento, fechaRegistro);
-
-            if (registrosExistentes.isEmpty()) {
-                throw new RuntimeException("No existe registro para actualizar en la fecha: " + fechaRegistro);
-            }
-
-            log.info("Registros existentes encontrados: {}", registrosExistentes.size());
-
-            // 2. Crear un mapa código -> RegistroDiario existente para búsqueda rápida
-            Map<String, RegistroDiario> mapaExistentes = registrosExistentes.stream()
-                    .collect(Collectors.toMap(RegistroDiario::getCodigo, p -> p));
-
-            // 3. Actualizar cada registro existente con los nuevos datos
-            for (RegistroDiario datosNuevos : datosActualizados) {
-                RegistroDiario existente = mapaExistentes.get(datosNuevos.getCodigo());
-
-                if (existente != null) {
-                    // ACTUALIZAR campos modificables (mantiene id_registro, created_at, created_by)
-                    existente.setOcurrencia(datosNuevos.getOcurrencia());
-                    existente.setFechaInicio(datosNuevos.getFechaInicio());
-                    existente.setFechaTermino(datosNuevos.getFechaTermino());
-                    existente.setDetalle(datosNuevos.getDetalle());
-
-                    log.debug("Actualizado registro para código: {} - Ocurrencia: {}",
-                            existente.getCodigo(),
-                            existente.getOcurrencia().getDescripcion());
-                } else {
-                    log.warn("No se encontró registro existente para código: {}", datosNuevos.getCodigo());
-                }
-            }
-
-            // 4. Guardar (JPA hace UPDATE automáticamente porque son entidades managed)
-            List<RegistroDiario> registrosActualizados = registroDiarioRepository.saveAll(registrosExistentes);
-
-            log.info("Registro actualizado exitosamente: {} registros modificados", registrosActualizados.size());
-            return registrosActualizados;
-
-        } catch (Exception e) {
-            log.error("Error al actualizar registro: {}", e.getMessage(), e);
-            throw new RuntimeException("Error al actualizar registro: " + e.getMessage(), e);
+        if (idDepartamento == null || fechaRegistro == null || filas == null) {
+            throw rechazo("datos del registro incompletos");
         }
+
+        // 1. Filas guardadas de ese departamento y fecha. El departamento de
+        //    cada fila es el histórico: no se toca aunque la persona se haya movido.
+        List<RegistroDiario> registrosExistentes = registroDiarioRepository
+                .findByDepartamento_IdDepartamentoAndFechaRegistro(idDepartamento, fechaRegistro);
+
+        if (registrosExistentes.isEmpty()) {
+            throw rechazo("no existe registro guardado para actualizar");
+        }
+
+        log.info("Registros existentes encontrados: {}", registrosExistentes.size());
+
+        // 2. Mapa id_personal -> fila guardada. Solo se aceptan esas personas.
+        Map<Integer, RegistroDiario> porPersona = new HashMap<>();
+        for (RegistroDiario existente : registrosExistentes) {
+            porPersona.put(existente.getPersonal().getIdPersonal(), existente);
+        }
+
+        // 3. Validar todas las filas antes de modificar ninguna.
+        Set<Integer> vistos = new HashSet<>();
+        List<RegistroDiario> destinos = new ArrayList<>(filas.size());
+        List<Ocurrencia> ocurrencias = new ArrayList<>(filas.size());
+
+        for (RegistroIndividualDTO fila : filas) {
+            Integer idPersonal = idPersonalUnico(fila, vistos);
+
+            RegistroDiario existente = porPersona.get(idPersonal);
+            if (existente == null) {
+                throw rechazo("persona ajena al registro guardado");
+            }
+
+            destinos.add(existente);
+            ocurrencias.add(ocurrenciaDe(fila));
+        }
+
+        // 4. Aplicar solo los campos modificables (se mantienen id_registro,
+        //    created_at, created_by, persona, código y departamento).
+        for (int i = 0; i < filas.size(); i++) {
+            aplicarOcurrencia(destinos.get(i), ocurrencias.get(i), filas.get(i));
+        }
+
+        // 5. Guardar (JPA hace UPDATE porque son entidades managed)
+        List<RegistroDiario> registrosActualizados = registroDiarioRepository.saveAll(registrosExistentes);
+
+        log.info("Registro actualizado exitosamente: {} registros modificados", destinos.size());
+        return registrosActualizados;
+    }
+
+    // ========== VALIDACIÓN DE FILAS DE ASISTENCIA ==========
+
+    /** Id de persona de la fila; rechaza la fila vacía, sin id o con una persona ya vista. */
+    private static Integer idPersonalUnico(RegistroIndividualDTO fila, Set<Integer> vistos) {
+        Integer idPersonal = (fila == null) ? null : fila.getIdPersonal();
+        if (idPersonal == null) {
+            throw rechazo("fila sin persona");
+        }
+        if (!vistos.add(idPersonal)) {
+            throw rechazo("persona repetida");
+        }
+        return idPersonal;
+    }
+
+    private Ocurrencia ocurrenciaDe(RegistroIndividualDTO fila) {
+        if (fila.getIdOcurrencia() == null) {
+            throw rechazo("fila sin ocurrencia");
+        }
+        return ocurrenciaService.obtenerPorId(fila.getIdOcurrencia())
+                .orElseThrow(() -> rechazo("ocurrencia inexistente"));
+    }
+
+    /** Ocurrencia, y fechas y detalle solo si no es Asistió (ASI). */
+    private static void aplicarOcurrencia(RegistroDiario registro, Ocurrencia ocurrencia,
+                                          RegistroIndividualDTO fila) {
+        registro.setOcurrencia(ocurrencia);
+        if (ocurrencia.esAsistencia()) {
+            registro.setFechaInicio(null);
+            registro.setFechaTermino(null);
+            registro.setDetalle(null);
+        } else {
+            registro.setFechaInicio(fila.getFechaInicio());
+            registro.setFechaTermino(fila.getFechaTermino());
+            String detalle = fila.getDetalle();
+            registro.setDetalle(detalle == null || detalle.isEmpty() ? null : detalle);
+        }
+    }
+
+    /** Registra el motivo (sin datos personales) y devuelve el rechazo genérico. */
+    private static RegistroAsistenciaRechazadoException rechazo(String motivo) {
+        log.warn("Registro de asistencia rechazado: {}", motivo);
+        return new RegistroAsistenciaRechazadoException();
     }
 
     @Override
