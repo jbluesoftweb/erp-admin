@@ -12,6 +12,12 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class Empresa  {
 
+    /**
+     * descripcion_corta de la empresa reservada para el personal que no
+     * pertenece a ninguna sucursal. No puede tener usuarios.
+     */
+    public static final String SIN_EMPRESA = "SIN_EMPRESA";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_empresa")
