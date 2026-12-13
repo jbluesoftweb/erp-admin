@@ -175,6 +175,9 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
     );
 
     // ========== MÉTODOS PARA CONSOLIDADO (ADMIN_APP) ==========
+    // Todas filtran por la sucursal (idEmpresa) del departamento guardado en
+    // el registro, que es el histórico: quien después cambió de departamento
+    // o de sucursal sigue contando donde estaba ese día.
 
     /**
      * Contar TODOS los registros (efectivos) por departamento y tipo de personal
@@ -185,12 +188,14 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "FROM RegistroDiario p " +
             "JOIN p.departamento c " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND c.empresa.idEmpresa = :idEmpresa " +
             "AND p.nivel.tipoPersonal.idTipoPersonal = :tipoPersonal " +
             "GROUP BY c.idDepartamento, c.descripcionCorta " +
             "ORDER BY c.idDepartamento")
     List<ConsolidadoDepartamentoDTO> contarEfectivosPorDepartamento(
             @Param("fecha") LocalDate fecha,
-            @Param("tipoPersonal") Integer tipoPersonal
+            @Param("tipoPersonal") Integer tipoPersonal,
+            @Param("idEmpresa") Integer idEmpresa
     );
 
     /**
@@ -202,6 +207,7 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "FROM RegistroDiario p " +
             "JOIN p.departamento c " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND c.empresa.idEmpresa = :idEmpresa " +
             "AND p.nivel.tipoPersonal.idTipoPersonal = :tipoPersonal " +
             "AND p.ocurrencia.codigo <> :codigoAsistencia " +
             "GROUP BY c.idDepartamento, c.descripcionCorta " +
@@ -209,7 +215,8 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
     List<ConsolidadoDepartamentoDTO> contarDescuentosPorDepartamento(
             @Param("fecha") LocalDate fecha,
             @Param("tipoPersonal") Integer tipoPersonal,
-            @Param("codigoAsistencia") String codigoAsistencia
+            @Param("codigoAsistencia") String codigoAsistencia,
+            @Param("idEmpresa") Integer idEmpresa
     );
 
     /**
@@ -221,9 +228,13 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "FROM RegistroDiario p " +
             "JOIN p.departamento c " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND c.empresa.idEmpresa = :idEmpresa " +
             "GROUP BY c.idDepartamento, c.descripcionCorta " +
             "ORDER BY c.idDepartamento")
-    List<ConsolidadoDepartamentoDTO> contarEfectivosPorDepartamentoTotal(@Param("fecha") LocalDate fecha);
+    List<ConsolidadoDepartamentoDTO> contarEfectivosPorDepartamentoTotal(
+            @Param("fecha") LocalDate fecha,
+            @Param("idEmpresa") Integer idEmpresa
+    );
 
     /**
      * Contar descuentos por departamento, sin distinguir tipo de personal
@@ -234,17 +245,21 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "FROM RegistroDiario p " +
             "JOIN p.departamento c " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND c.empresa.idEmpresa = :idEmpresa " +
             "AND p.ocurrencia.codigo <> :codigoAsistencia " +
             "GROUP BY c.idDepartamento, c.descripcionCorta " +
             "ORDER BY c.idDepartamento")
-    List<ConsolidadoDepartamentoDTO> contarDescuentosPorDepartamentoTotal(@Param("fecha") LocalDate fecha, @Param("codigoAsistencia") String codigoAsistencia);
+    List<ConsolidadoDepartamentoDTO> contarDescuentosPorDepartamentoTotal(
+            @Param("fecha") LocalDate fecha,
+            @Param("codigoAsistencia") String codigoAsistencia,
+            @Param("idEmpresa") Integer idEmpresa
+    );
 
     /**
      * Listar todas las ocurrencias (sin ASISTIÓ) para el consolidado
      * Filtrado por tipo de personal
      * Ordenado por ocurrencia, nivel, antigüedad
      */
-    // (Este ya estaba perfecto, no se tocó)
     @Query("SELECT p FROM RegistroDiario p " +
             "JOIN FETCH p.personal " +
             "JOIN FETCH p.nivel " +
@@ -252,15 +267,20 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "JOIN FETCH p.departamento " +
             "JOIN FETCH p.ocurrencia " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND p.departamento.empresa.idEmpresa = :idEmpresa " +
             "AND p.nivel.tipoPersonal.idTipoPersonal = :tipoPersonal " +
             "AND p.ocurrencia.codigo <> :codigoAsistencia " +
             "ORDER BY p.ocurrencia.idOcurrencia, p.nivel.orden ASC, p.antiguedad ASC")
     List<RegistroDiario> findOcurrenciasConsolidadoPorTipoPersonal(
             @Param("fecha") LocalDate fecha,
             @Param("tipoPersonal") Integer tipoPersonal,
-            @Param("codigoAsistencia") String codigoAsistencia
+            @Param("codigoAsistencia") String codigoAsistencia,
+            @Param("idEmpresa") Integer idEmpresa
     );
 
+    /**
+     * Listar el personal presente (ASISTIÓ) de la sucursal para el consolidado
+     */
     @Query("SELECT p FROM RegistroDiario p " +
             "JOIN FETCH p.personal " +
             "JOIN FETCH p.nivel " +
@@ -268,9 +288,14 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "JOIN FETCH p.departamento " +
             "JOIN FETCH p.ocurrencia " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND p.departamento.empresa.idEmpresa = :idEmpresa " +
             "AND p.ocurrencia.codigo = :codigoAsistencia " +
             "ORDER BY p.antiguedad ASC")
-    List<RegistroDiario> findPersonalPresenteConsolidado(@Param("fecha") LocalDate fecha, @Param("codigoAsistencia") String codigoAsistencia);
+    List<RegistroDiario> findPersonalPresenteConsolidado(
+            @Param("fecha") LocalDate fecha,
+            @Param("codigoAsistencia") String codigoAsistencia,
+            @Param("idEmpresa") Integer idEmpresa
+    );
 
     /**
      * Listar todas las ocurrencias (sin ASISTIÓ) para el consolidado, sin filtrar por tipo de personal
@@ -283,9 +308,14 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             "JOIN FETCH p.departamento " +
             "JOIN FETCH p.ocurrencia " +
             "WHERE p.fechaRegistro = :fecha " +
+            "AND p.departamento.empresa.idEmpresa = :idEmpresa " +
             "AND p.ocurrencia.codigo <> :codigoAsistencia " +
             "ORDER BY p.ocurrencia.idOcurrencia, p.antiguedad ASC")
-    List<RegistroDiario> findOcurrenciasConsolidado(@Param("fecha") LocalDate fecha, @Param("codigoAsistencia") String codigoAsistencia);
+    List<RegistroDiario> findOcurrenciasConsolidado(
+            @Param("fecha") LocalDate fecha,
+            @Param("codigoAsistencia") String codigoAsistencia,
+            @Param("idEmpresa") Integer idEmpresa
+    );
 
     // ========== MÉTODOS PARA ALMUERZO ==========
 

@@ -465,11 +465,11 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
             // 1. Obtener efectivos por departamento (Grupo 1) - TODOS los registros
             List<ConsolidadoDepartamentoDTO> efectivosOO =
-                    registroDiarioRepository.contarEfectivosPorDepartamento(fechaRegistro, 1);
+                    registroDiarioRepository.contarEfectivosPorDepartamento(fechaRegistro, 1, idEmpresa);
 
             // 2. Obtener descuentos por departamento (Grupo 1) - Solo los que NO asistieron
             List<ConsolidadoDepartamentoDTO> descuentosOO =
-                    registroDiarioRepository.contarDescuentosPorDepartamento(fechaRegistro, 1, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.contarDescuentosPorDepartamento(fechaRegistro, 1, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             // 3. Crear mapa de TODOS los departamentos de la empresa (inicializar en 0)
             Map<Integer, ConsolidadoDepartamentoDTO> mapaOO = new LinkedHashMap<>();
@@ -510,7 +510,7 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
             // 7. Obtener ocurrencias agrupadas (Grupo 1)
             List<RegistroDiario> ocurrenciasOO =
-                    registroDiarioRepository.findOcurrenciasConsolidadoPorTipoPersonal(fechaRegistro, 1, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.findOcurrenciasConsolidadoPorTipoPersonal(fechaRegistro, 1, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             Map<String, List<RegistroDiario>> ocurrenciasOOAgrupadas = ocurrenciasOO.stream()
                     .collect(Collectors.groupingBy(
@@ -525,11 +525,11 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
             // 8. Obtener efectivos por departamento (Grupo 2) - TODOS los registros
             List<ConsolidadoDepartamentoDTO> efectivosGrupo2 =
-                    registroDiarioRepository.contarEfectivosPorDepartamento(fechaRegistro, 2);
+                    registroDiarioRepository.contarEfectivosPorDepartamento(fechaRegistro, 2, idEmpresa);
 
             // 9. Obtener descuentos por departamento (Grupo 2)
             List<ConsolidadoDepartamentoDTO> descuentosGrupo2 =
-                    registroDiarioRepository.contarDescuentosPorDepartamento(fechaRegistro, 2, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.contarDescuentosPorDepartamento(fechaRegistro, 2, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             // 10. Crear mapa de TODOS los departamentos de la empresa (inicializar en 0)
             Map<Integer, ConsolidadoDepartamentoDTO> mapaGrupo2 = new LinkedHashMap<>();
@@ -570,7 +570,7 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
             // 14. Obtener ocurrencias agrupadas (Grupo 2)
             List<RegistroDiario> ocurrenciasGrupo2 =
-                    registroDiarioRepository.findOcurrenciasConsolidadoPorTipoPersonal(fechaRegistro, 2, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.findOcurrenciasConsolidadoPorTipoPersonal(fechaRegistro, 2, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             Map<String, List<RegistroDiario>> ocurrenciasGrupo2Agrupadas = ocurrenciasGrupo2.stream()
                     .collect(Collectors.groupingBy(
@@ -583,7 +583,7 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
             // ========== OCURRENCIAS (Grupo 1 + Grupo 2 unificado) ==========
             List<RegistroDiario> ocurrenciasTodas =
-                    registroDiarioRepository.findOcurrenciasConsolidado(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.findOcurrenciasConsolidado(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             Map<String, List<RegistroDiario>> ocurrenciasAgrupadas = ocurrenciasTodas.stream()
                     .collect(Collectors.groupingBy(
@@ -595,14 +595,14 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
             consolidado.setOcurrenciasAgrupadas(ocurrenciasAgrupadas);
 
             // ========== PERSONAL PRESENTE ==========
-            List<RegistroDiario> presentes = registroDiarioRepository.findPersonalPresenteConsolidado(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA);
+            List<RegistroDiario> presentes = registroDiarioRepository.findPersonalPresenteConsolidado(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
             consolidado.setPersonalPresente(presentes);
 
             // ========== CUADRO TOTAL POR DEPARTAMENTO (Grupo 1 + Grupo 2) ==========
             List<ConsolidadoDepartamentoDTO> efectivosTotal =
-                    registroDiarioRepository.contarEfectivosPorDepartamentoTotal(fechaRegistro);
+                    registroDiarioRepository.contarEfectivosPorDepartamentoTotal(fechaRegistro, idEmpresa);
             List<ConsolidadoDepartamentoDTO> descuentosTotal =
-                    registroDiarioRepository.contarDescuentosPorDepartamentoTotal(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA);
+                    registroDiarioRepository.contarDescuentosPorDepartamentoTotal(fechaRegistro, Ocurrencia.CODIGO_ASISTENCIA, idEmpresa);
 
             Map<Integer, ConsolidadoDepartamentoDTO> mapaTotal = new LinkedHashMap<>();
             for (Departamento departamento : departamentosDeLaEmpresa) {
