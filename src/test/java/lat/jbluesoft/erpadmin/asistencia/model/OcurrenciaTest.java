@@ -48,4 +48,21 @@ class OcurrenciaTest {
     void codigoPerConIdUno_noEsAsistencia() {
         assertFalse(ocurrencia(1, "PER").esAsistencia());
     }
+
+    // ---------- esFija() ----------
+
+    @Test
+    @DisplayName("ASI y PER son fijas")
+    void asiYPer_sonFijas() {
+        assertTrue(ocurrencia(1, "ASI").esFija());
+        assertTrue(ocurrencia(2, "PER").esFija());
+    }
+
+    @Test
+    @DisplayName("Otras ocurrencias o sin código no son fijas")
+    void otras_noSonFijas() {
+        assertFalse(ocurrencia(3, "LIC").esFija());
+        assertFalse(ocurrencia(4, "per").esFija());
+        assertFalse(ocurrencia(5, null).esFija());
+    }
 }

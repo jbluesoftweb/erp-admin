@@ -117,6 +117,11 @@ public class OcurrenciaServiceImpl implements OcurrenciaService {
         Ocurrencia ocurrencia = ocurrenciaRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("No existe la ocurrencia solicitada."));
 
+        if (ocurrencia.esFija()) {
+            log.warn("Se rechazó la edición de la ocurrencia fija {}", ocurrencia.getCodigo());
+            throw new IllegalArgumentException(OcurrenciaService.mensajeOcurrenciaFija(ocurrencia));
+        }
+
         String descripcion = validarDescripcion(dto.getDescripcion());
         String color = validarColor(dto.getColor());
         Integer orden = dto.getOrden() != null ? validarOrden(dto.getOrden()) : ocurrencia.getOrden();

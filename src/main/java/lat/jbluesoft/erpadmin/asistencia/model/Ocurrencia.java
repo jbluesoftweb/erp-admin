@@ -20,6 +20,9 @@ public class Ocurrencia {
     /** Código de la ocurrencia "Asistió". Identifica la asistencia sin depender del id. */
     public static final String CODIGO_ASISTENCIA = "ASI";
 
+    /** Código de la ocurrencia "Permiso". */
+    public static final String CODIGO_PERMISO = "PER";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_ocurrencia")
@@ -52,5 +55,14 @@ public class Ocurrencia {
      */
     public boolean esAsistencia() {
         return CODIGO_ASISTENCIA.equals(codigo);
+    }
+
+    /**
+     * Indica si esta ocurrencia es fija (ASI o PER): nadie puede editarla,
+     * tampoco su descripción, color ni orden.
+     * No es un getter, así que ni JPA ni Lombok lo tratan como propiedad.
+     */
+    public boolean esFija() {
+        return CODIGO_ASISTENCIA.equals(codigo) || CODIGO_PERMISO.equals(codigo);
     }
 }

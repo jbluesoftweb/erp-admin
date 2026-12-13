@@ -147,86 +147,105 @@ class OcurrenciaServiceImplTest {
     // ---------- Editar ----------
 
     @Test
-    @DisplayName("Editar cambia descripción, color y orden")
+    @DisplayName("Editar una ocurrencia no fija cambia descripción, color y orden")
     void editar_cambiaDescripcionColorOrden() {
-        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#ffc107", 2);
-        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+        Ocurrencia lic = ocurrencia(3, "LIC", "Licencia", "DESCUENTO", false, "#ffc107", 3);
+        when(ocurrenciaRepository.findById(3)).thenReturn(Optional.of(lic));
         when(ocurrenciaRepository.save(any(Ocurrencia.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        OcurrenciaEditarDTO dto = dtoEditar(" Permiso personal ", "#00aa00", 9);
-        Ocurrencia guardada = service.actualizar(2, dto);
+        OcurrenciaEditarDTO dto = dtoEditar(" Licencia médica ", "#00aa00", 9);
+        Ocurrencia guardada = service.actualizar(3, dto);
 
-        assertEquals("Permiso personal", guardada.getDescripcion());
+        assertEquals("Licencia médica", guardada.getDescripcion());
         assertEquals("#00AA00", guardada.getColor());
         assertEquals(9, guardada.getOrden());
+        verify(ocurrenciaRepository).save(lic);
     }
 
     @Test
     @DisplayName("Editar con orden vacío conserva el orden actual")
     void editar_ordenVacioConservaActual() {
-        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#FFC107", 2);
-        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+        Ocurrencia lic = ocurrencia(3, "LIC", "Licencia", "DESCUENTO", false, "#FFC107", 3);
+        when(ocurrenciaRepository.findById(3)).thenReturn(Optional.of(lic));
         when(ocurrenciaRepository.save(any(Ocurrencia.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Ocurrencia guardada = service.actualizar(2, dtoEditar("Permiso", "#FFC107", null));
+        Ocurrencia guardada = service.actualizar(3, dtoEditar("Licencia", "#FFC107", null));
 
-        assertEquals(2, guardada.getOrden());
+        assertEquals(3, guardada.getOrden());
     }
 
     @Test
     @DisplayName("Editar valida descripción y color igual que al crear")
     void editar_validaCampos() {
-        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#FFC107", 2);
-        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+        Ocurrencia lic = ocurrencia(3, "LIC", "Licencia", "DESCUENTO", false, "#FFC107", 3);
+        when(ocurrenciaRepository.findById(3)).thenReturn(Optional.of(lic));
 
-        assertThrows(IllegalArgumentException.class, () -> service.actualizar(2, dtoEditar("", "#FFC107", 2)));
-        assertThrows(IllegalArgumentException.class, () -> service.actualizar(2, dtoEditar("Permiso", "rojo", 2)));
-        assertThrows(IllegalArgumentException.class, () -> service.actualizar(2, dtoEditar("Permiso", "#FFC107", 0)));
+        assertThrows(IllegalArgumentException.class, () -> service.actualizar(3, dtoEditar("", "#FFC107", 3)));
+        assertThrows(IllegalArgumentException.class, () -> service.actualizar(3, dtoEditar("Licencia", "rojo", 3)));
+        assertThrows(IllegalArgumentException.class, () -> service.actualizar(3, dtoEditar("Licencia", "#FFC107", 0)));
         verify(ocurrenciaRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Editar una ocurrencia normal ignora código, tipo, almuerzo y enabled distintos")
+    @DisplayName("Editar una ocurrencia no fija ignora código, tipo, almuerzo y enabled distintos")
     void editar_ignoraNoEditables_ocurrenciaNormal() {
-        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#FFC107", 2);
-        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+        Ocurrencia lic = ocurrencia(3, "LIC", "Licencia", "DESCUENTO", false, "#FFC107", 3);
+        when(ocurrenciaRepository.findById(3)).thenReturn(Optional.of(lic));
         when(ocurrenciaRepository.save(any(Ocurrencia.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        OcurrenciaEditarDTO dto = dtoEditar("Permiso", "#FFC107", 2);
+        OcurrenciaEditarDTO dto = dtoEditar("Licencia", "#FFC107", 3);
         dto.setCodigo("XYZ");
         dto.setTipo("DISPONIBLE");
         dto.setAlmuerzo(true);
         dto.setEnabled(false);
 
-        Ocurrencia guardada = service.actualizar(2, dto);
+        Ocurrencia guardada = service.actualizar(3, dto);
 
-        assertEquals("PER", guardada.getCodigo());
+        assertEquals("LIC", guardada.getCodigo());
         assertEquals("DESCUENTO", guardada.getTipo());
         assertEquals(false, guardada.getAlmuerzo());
         assertEquals(true, guardada.getEnabled());
     }
 
     @Test
-    @DisplayName("Editar ASI ignora código, tipo, almuerzo y enabled distintos")
-    void editar_ignoraNoEditables_asi() {
+    @DisplayName("Editar ASI se rechaza con un mensaje claro y no modifica nada")
+    void editar_asi_seRechaza() {
         Ocurrencia asi = ocurrencia(1, "ASI", "Asistió", "DISPONIBLE", true, "#28A745", 1);
         when(ocurrenciaRepository.findById(1)).thenReturn(Optional.of(asi));
-        when(ocurrenciaRepository.save(any(Ocurrencia.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        OcurrenciaEditarDTO dto = dtoEditar("Presente", "#22AA44", 1);
-        dto.setCodigo("PRE");
-        dto.setTipo("DESCUENTO");
-        dto.setAlmuerzo(false);
-        dto.setEnabled(false);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(1, dtoEditar("Presente", "#22AA44", 5)));
 
-        Ocurrencia guardada = service.actualizar(1, dto);
+        assertEquals("La ocurrencia ASI es fija y no se puede editar.", e.getMessage());
+        assertSinCambios(asi, "Asistió", "#28A745", 1);
+        verify(ocurrenciaRepository, never()).save(any());
+    }
 
-        assertEquals("ASI", guardada.getCodigo());
-        assertEquals("DISPONIBLE", guardada.getTipo());
-        assertEquals(true, guardada.getAlmuerzo());
-        assertEquals(true, guardada.getEnabled());
-        assertEquals("Presente", guardada.getDescripcion());
-        assertEquals("#22AA44", guardada.getColor());
+    @Test
+    @DisplayName("Editar PER se rechaza con un mensaje claro y no modifica nada")
+    void editar_per_seRechaza() {
+        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#FFC107", 2);
+        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(2, dtoEditar("Permiso personal", "#00AA00", 9)));
+
+        assertEquals("La ocurrencia PER es fija y no se puede editar.", e.getMessage());
+        assertSinCambios(per, "Permiso", "#FFC107", 2);
+        verify(ocurrenciaRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Editar una ocurrencia fija se rechaza aunque los datos no sean válidos")
+    void editar_fija_seRechazaAntesDeValidar() {
+        Ocurrencia per = ocurrencia(2, "PER", "Permiso", "DESCUENTO", false, "#FFC107", 2);
+        when(ocurrenciaRepository.findById(2)).thenReturn(Optional.of(per));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.actualizar(2, dtoEditar("", "rojo", 0)));
+
+        assertEquals("La ocurrencia PER es fija y no se puede editar.", e.getMessage());
+        verify(ocurrenciaRepository, never()).save(any());
     }
 
     @Test
@@ -257,6 +276,12 @@ class OcurrenciaServiceImplTest {
         dto.setColor(color);
         dto.setOrden(orden);
         return dto;
+    }
+
+    private static void assertSinCambios(Ocurrencia o, String descripcion, String color, Integer orden) {
+        assertEquals(descripcion, o.getDescripcion());
+        assertEquals(color, o.getColor());
+        assertEquals(orden, o.getOrden());
     }
 
     private static Ocurrencia ocurrencia(Integer id, String codigo, String descripcion, String tipo,

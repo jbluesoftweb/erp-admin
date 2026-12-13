@@ -36,6 +36,22 @@
     line-height: 1.4;
 }
 
+/* Etiqueta de las ocurrencias fijas (ASI y PER), en lugar del botón Editar */
+.badge-fija {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--jb-surface-2);
+    color: var(--jb-ink-2);
+    border: 1px solid var(--jb-line-strong);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
 /* Muestra de color + hexadecimal en texto (nunca solo el color) */
 .color-muestra {
     display: inline-flex;

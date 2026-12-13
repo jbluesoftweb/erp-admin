@@ -76,7 +76,10 @@
                     </td>
                     <td th:text="${o.almuerzo ? 'Sí' : 'No'}">Sí</td>
                     <td class="td-acciones">
-                        <a th:href="@{/admin/ocurrencias/{id}/editar(id=${o.idOcurrencia})}"
+                        <span th:if="${o.esFija()}" class="badge-fija">
+                            <i class="bi bi-lock-fill" aria-hidden="true"></i> Fija, no editable
+                        </span>
+                        <a th:unless="${o.esFija()}" th:href="@{/admin/ocurrencias/{id}/editar(id=${o.idOcurrencia})}"
                            class="btn btn-sm btn-outline-primary"
                            th:attr="aria-label=${'Editar ' + o.codigo + ' (' + o.descripcion + ')'}">
                             <i class="bi bi-pencil-square" aria-hidden="true"></i> Editar

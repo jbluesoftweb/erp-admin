@@ -26,6 +26,7 @@ import java.util.Optional;
  * Controller: OcurrenciaAdminController
  * Alta y edición de ocurrencias (solo ADMIN_SYS). No hay borrado ni
  * desactivación: enabled nunca se muestra ni se modifica desde aquí.
+ * Las ocurrencias fijas (ASI y PER) no se pueden editar.
  */
 @Slf4j
 @Controller
@@ -98,6 +99,11 @@ public class OcurrenciaAdminController {
                 redirectAttributes.addFlashAttribute("error", "No existe la ocurrencia solicitada.");
                 return REDIRECT_LISTA;
             }
+            if (ocurrencia.get().esFija()) {
+                redirectAttributes.addFlashAttribute("error",
+                        OcurrenciaService.mensajeOcurrenciaFija(ocurrencia.get()));
+                return REDIRECT_LISTA;
+            }
             model.addAttribute("form", OcurrenciaEditarDTO.desde(ocurrencia.get()));
             return mostrarFormularioEdicion(ocurrencia.get(), model);
         } catch (Exception e) {
@@ -121,6 +127,11 @@ public class OcurrenciaAdminController {
                     redirectAttributes.addFlashAttribute("error", "No existe la ocurrencia solicitada.");
                     return REDIRECT_LISTA;
                 }
+                if (ocurrencia.get().esFija()) {
+                    redirectAttributes.addFlashAttribute("error",
+                            OcurrenciaService.mensajeOcurrenciaFija(ocurrencia.get()));
+                    return REDIRECT_LISTA;
+                }
                 return mostrarFormularioEdicion(ocurrencia.get(), model);
             }
             Ocurrencia actualizada = ocurrenciaService.actualizar(id, form);
@@ -129,7 +140,7 @@ public class OcurrenciaAdminController {
             return REDIRECT_LISTA;
         } catch (IllegalArgumentException e) {
             Optional<Ocurrencia> ocurrencia = ocurrenciaService.obtenerPorId(id);
-            if (ocurrencia.isEmpty()) {
+            if (ocurrencia.isEmpty() || ocurrencia.get().esFija()) {
                 redirectAttributes.addFlashAttribute("error", e.getMessage());
                 return REDIRECT_LISTA;
             }

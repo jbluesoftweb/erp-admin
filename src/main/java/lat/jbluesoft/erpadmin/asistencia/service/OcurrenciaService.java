@@ -54,7 +54,15 @@ public interface OcurrenciaService {
     /**
      * Actualizar descripción, color y orden de una ocurrencia.
      * Código, tipo, almuerzo y enabled nunca se modifican, aunque lleguen en el DTO.
-     * Lanza IllegalArgumentException si algún dato no es válido o la ocurrencia no existe.
+     * Lanza IllegalArgumentException si algún dato no es válido, la ocurrencia no existe
+     * o es fija (ASI o PER, ver Ocurrencia.esFija()).
      */
     Ocurrencia actualizar(Integer id, OcurrenciaEditarDTO dto);
+
+    /**
+     * Mensaje para el usuario cuando se intenta editar una ocurrencia fija.
+     */
+    static String mensajeOcurrenciaFija(Ocurrencia ocurrencia) {
+        return "La ocurrencia " + ocurrencia.getCodigo() + " es fija y no se puede editar.";
+    }
 }
