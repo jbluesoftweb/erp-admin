@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <th:block th:replace="~{layout :: head}"></th:block>
+    <link th:href="@{/css/asistencia-admin.css}" rel="stylesheet">
+</head>
+
+<body>
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<div class="main-wrapper">
+    <div th:replace="~{layout :: header}"></div>
+
+    <div class="content-area">
+
+        <!-- ALERTS -->
+        <div th:if="${success}" class="alert-custom alert-success">
+            <i class="bi bi-check-circle-fill"></i>
+            <span th:text="${success}"></span>
+        </div>
+        <div th:if="${error}" class="alert-custom alert-danger">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <!-- ADVERTENCIA -->
+        <div class="alert-custom alert-warning">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <span>
+                <strong>Zona de Administración — ADMIN_SYS</strong><br>
+                Esta vista permite eliminar registros de asistencia por departamento y fecha.
+                Al eliminar un registro también se elimina su autorización.
+                Use esta función solo cuando sea estrictamente necesario.
+            </span>
+        </div>
+
+        <!-- BUSCADOR -->
+        <div class="page-card search-card">
+            <div class="page-card-header">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span>Buscar Registro por Departamento y Fecha</span>
+                <small><span class="admin-badge">ADMIN_SYS</span></small>
+            </div>
+            <div class="page-card-body">
+                <form th:action="@{/asistencia/admin}" method="get">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="idDepartamento"><span th:text="${etiquetas['rrhh.personal.departamento']}">Departamento</span> <span class="required">*</span></label>
+                            <select id="idDepartamento" name="idDepartamento" required>
+                                <option value="">-- selecciona --</option>
+                                <option th:each="c : ${departamentos}"
+                                        th:value="${c.idDepartamento}"
+                                        th:text="${c.descripcionCorta}"
+                                        th:selected="${c.idDepartamento == idDepartamento}">
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="fecha">Fecha <span class="required">*</span></label>
+                            <input type="date" id="fecha" name="fecha"
+                                   th:value="${fecha}"
+                                   required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn-institucional">
+                        <i class="bi bi-search" aria-hidden="true"></i> Buscar
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- RESULTADOS -->
+        <div th:if="${busquedaRealizada}">
+
+            <!-- SIN RESULTADOS -->
+            <div th:if="${registros == null or registros.isEmpty()}" class="empty-state empty-box">
+                <i class="bi bi-inbox" aria-hidden="true"></i>
+                <p>No existe registro de asistencia para ese departamento y fecha.</p>
+            </div>
+
+            <!-- CON RESULTADOS -->
+            <div th:if="${registros != null and !registros.isEmpty()}">
+                <div class="page-card result-card">
+                    <div class="result-header">
+                        <div class="result-header-left">
+                            <i class="bi bi-table" aria-hidden="true"></i>
+                            Registro encontrado
+                            <span class="badge-total"
+                                  th:text="${registros.size() + ' registros'}">
+                            </span>
+                        </div>
+
+                        <!-- BOTÓN ELIMINAR -->
+                        <form th:action="@{/asistencia/admin/eliminar}"
+                              method="post"
+                              th:data-fecha="${fecha}"
+                              onsubmit="return confirmarEliminar(this)">
+                            <input type="hidden"
+                                   th:name="${_csrf.parameterName}"
+                                   th:value="${_csrf.token}"/>
+                            <input type="hidden" name="idDepartamento"
+                                   th:value="${idDepartamento}"/>
+                            <input type="hidden" name="fecha"
+                                   th:value="${fecha}"/>
+                            <button type="submit" class="btn btn-danger">
+                                <i class="bi bi-trash-fill" aria-hidden="true"></i>
+                                Eliminar Este Registro
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="data-table admin-registros-table">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th class="col-num">N°</th>
+                            <th th:text="${etiquetas['rrhh.personal.nivel']} + ' / ' + ${etiquetas['rrhh.personal.especialidad']}">Nivel / Especialidad</th>
+                            <th>Apellidos y Nombres</th>
+                            <th>Ocurrencia</th>
+                            <th>Detalle</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="p, i : ${registros}">
+                            <td class="row-num" th:text="${i.count}">1</td>
+                            <td>
+                                <span th:text="${p.nivelSnapshot}"></span>
+                                <span class="especialidad" th:text="${p.especialidadSnapshot}">
+                                    </span>
+                            </td>
+                            <td th:text="${p.fullName}"></td>
+                            <td>
+                                    <span class="ocurrencia-badge"
+                                          th:classappend="${p.ocurrencia.tipo == 'DISPONIBLE' ? 'disponible' : 'descuento'}"
+                                          th:text="${p.ocurrencia.descripcion}">
+                                    </span>
+                            </td>
+                            <td th:text="${p.detalle ?: '-'}">-</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div th:replace="~{layout :: footer}"></div>
+<div th:replace="~{layout :: scripts}"></div>
+
+<script>
+    function confirmarEliminar(form) {
+        const fecha = form.getAttribute('data-fecha');
+        return confirm(
+            '⚠️ CONFIRMAR ELIMINACIÓN\n\n' +
+            'Fecha: ' + fecha + '\n\n' +
+            'Se eliminarán TODAS las filas de este registro\n' +
+            'y su autorización asociada.\n\n' +
+            'Esta acción no se puede deshacer.\n\n' +
+            '¿Confirma la eliminación?'
+        );
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:replace="~{layout :: head}"></th:block>
+    <link th:href="@{/css/usuarios-crear.css}" rel="stylesheet">
+</head>
+<body>
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<div class="main-wrapper">
+    <div th:replace="~{layout :: header}"></div>
+    <div class="content-area">
+
+        <div th:if="${error}" class="alert-custom alert-danger">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <a th:href="@{/asistencia/usuarios}" class="btn-cancelar">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al listado
+        </a>
+
+        <div class="alert-custom alert-info">
+            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+            <span>
+                El personal debe estar registrado previamente.
+                El código del usuario debe coincidir con el código del personal asignado.
+            </span>
+        </div>
+
+        <div class="page-card">
+            <div class="page-card-header">
+                <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
+                <span>Crear Usuario ERP Admin</span>
+            </div>
+            <div class="page-card-body">
+
+                <form th:action="@{/asistencia/usuarios/crear}" method="post">
+                    <input type="hidden"
+                           th:name="${_csrf.parameterName}"
+                           th:value="${_csrf.token}"/>
+
+                    <!-- IDENTIFICACIÓN -->
+                    <div class="form-section-title">
+                        <i class="bi bi-person-vcard"></i> Identificación
+                    </div>
+                    <div class="form-row single">
+                        <div class="form-group">
+                            <label for="codigo">Código <span class="required">*</span></label>
+                            <input type="text" id="codigo" name="codigo"
+                                   maxlength="9"
+                                   placeholder="Ej: 123456789"
+                                   required autocomplete="off">
+                            <span class="field-hint">
+                                9 dígitos — debe existir en el registro de personal
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- EMAIL -->
+                    <div class="form-section-title">
+                        <i class="bi bi-envelope"></i> Email
+                    </div>
+                    <div class="form-row single">
+                        <div class="form-group">
+                            <label for="email">Email</label>
+                            <input type="email" id="email" name="email"
+                                   maxlength="100"
+                                   placeholder="Ej: usuario@example.com"
+                                   autocomplete="off">
+                            <span class="field-hint">Opcional</span>
+                        </div>
+                    </div>
+
+                    <!-- ROL -->
+                    <div class="form-section-title">
+                        <i class="bi bi-shield-fill"></i> Rol en ERP Admin
+                    </div>
+                    <div class="form-row single">
+                        <div class="form-group">
+                            <label for="idRol">Rol <span class="required">*</span></label>
+                            <select id="idRol" name="idRol" required>
+                                <option value="">-- selecciona --</option>
+                                <option th:each="r : ${roles}"
+                                        th:value="${r.idRol}"
+                                        th:text="${r.codigo + ' — ' + r.descripcion}">
+                                </option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- CONTRASEÑA -->
+                    <div class="form-section-title">
+                        <i class="bi bi-key-fill"></i> Contraseña
+                    </div>
+                    <div class="alert-custom alert-info">
+                        <i class="bi bi-key-fill" aria-hidden="true"></i>
+                        <span>
+                            Se generará una <strong>contraseña temporal aleatoria</strong> que
+                            se mostrará una sola vez al crear el usuario. El usuario deberá
+                            cambiarla obligatoriamente en su primer inicio de sesión.
+                        </span>
+                    </div>
+
+                    <!-- ACCIONES -->
+                    <div class="form-actions">
+                        <button type="submit" class="btn-institucional">
+                            <i class="bi bi-floppy-fill" aria-hidden="true"></i> Crear Usuario
+                        </button>
+                        <a th:href="@{/asistencia/usuarios}" class="btn-cancelar">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div th:replace="~{layout :: footer}"></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

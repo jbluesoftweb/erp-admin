@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <th:block th:replace="~{layout :: head}"></th:block>
+    <link th:href="@{/css/personal-agregar.css}" rel="stylesheet">
+</head>
+
+<body>
+<div th:replace="~{layout :: sidebar}"></div>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<div class="main-wrapper">
+    <div th:replace="~{layout :: header}"></div>
+
+    <div class="content-area">
+
+        <!-- ALERTS -->
+        <div th:if="${success}" class="alert-custom alert-success">
+            <i class="bi bi-check-circle-fill"></i>
+            <span th:text="${success}"></span>
+        </div>
+        <div th:if="${error}" class="alert-custom alert-danger">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <a th:href="@{/personal/listar}" class="btn-cancelar">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al listado
+        </a>
+
+        <!-- INFO: contexto de búsqueda -->
+        <div class="alert-custom alert-info">
+            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+            <span>
+                Solo se muestra personal disponible en
+                <strong>SIN_EMPRESA</strong> —
+                personal que no pertenece a ninguna unidad activa.
+            </span>
+        </div>
+
+        <!-- CARD: BUSCAR PERSONAL -->
+        <div class="page-card">
+            <div class="page-card-header">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span>Buscar Personal en SIN_EMPRESA</span>
+                <small>ROLE: <span th:text="${rolActual}">XXXXX</span></small>
+            </div>
+            <div class="page-card-body">
+
+                <p class="search-help">
+                    Buscar por Código o Apellidos y nombres:
+                </p>
+
+                <!-- FORMULARIO DE BÚSQUEDA -->
+                <form th:action="@{/personal/buscar}" method="post">
+                    <input type="hidden"
+                           th:name="${_csrf.parameterName}"
+                           th:value="${_csrf.token}"/>
+                    <div class="search-box">
+                        <input type="text"
+                               name="query"
+                               aria-label="Código o apellidos y nombres"
+                               th:value="${query}"
+                               placeholder="Ej: 123456789 o GARCIA LOPEZ"
+                               autocomplete="off"
+                               autofocus>
+                        <button type="submit" class="btn-institucional">
+                            <i class="bi bi-search" aria-hidden="true"></i> Buscar
+                        </button>
+                    </div>
+                </form>
+
+                <!-- RESULTADOS -->
+                <div th:if="${busquedaRealizada}">
+
+                    <!-- ENCONTRÓ -->
+                    <div th:if="${resultados != null and !resultados.isEmpty()}">
+                        <p class="resultados-count">
+                            <i class="bi bi-check-circle" aria-hidden="true"></i>
+                            Se encontraron
+                            <span th:text="${resultados.size()}">0</span>
+                            resultado(s) en SIN_EMPRESA:
+                        </p>
+
+                        <div th:each="p : ${resultados}" class="resultado-item">
+                            <div class="resultado-info">
+                                <span class="resultado-nombre"
+                                      th:text="${p.codigo + ' — ' + p.nivel.descripcionCorta
+                                                + ' ' + p.especialidad.descripcionCorta
+                                                + ' ' + p.fullName}">
+                                </span>
+                                <span class="resultado-meta">
+                                    DNI: <span th:text="${p.dni}"></span>
+                                    &nbsp;|&nbsp;
+                                    Antigüedad: <span th:text="${p.antiguedad}"></span> años
+                                </span>
+                            </div>
+
+                            <!-- ASIGNAR A DEPARTAMENTO -->
+                            <form th:action="@{/personal/asignar}" method="post"
+                                  class="asignar-group">
+                                <input type="hidden"
+                                       th:name="${_csrf.parameterName}"
+                                       th:value="${_csrf.token}"/>
+                                <input type="hidden" name="idPersonal"
+                                       th:value="${p.idPersonal}"/>
+                                <label>Agregar al Departamento:</label>
+                                <select name="idDepartamento" required>
+                                    <option value="">-- selecciona --</option>
+                                    <option th:each="c : ${departamentos}"
+                                            th:value="${c.idDepartamento}"
+                                            th:text="${c.descripcionCorta}">
+                                    </option>
+                                </select>
+                                <button type="submit" class="btn-institucional">
+                                    <i class="bi bi-person-check-fill" aria-hidden="true"></i> Incorporar
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- NO ENCONTRÓ -->
+                    <div th:if="${resultados == null or resultados.isEmpty()}"
+                         class="alert-custom alert-warning">
+                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                        <span>
+                            <strong>No se encontró personal en SIN_EMPRESA.</strong>
+                            <span th:if="${esAdminSys}">
+                                Si el personal no existe en el sistema, puede registrarlo
+                                usando el formulario de abajo.
+                            </span>
+                        </span>
+                    </div>
+
+                </div><!-- /busquedaRealizada -->
+
+                <!-- SECCIÓN ADMIN_SYS: REGISTRAR NUEVO -->
+                <div th:if="${esAdminSys}" class="admin-section">
+                    <p class="admin-section-title">
+                        <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                        Solo ADMIN_SYS — Registrar nuevo personal
+                    </p>
+                    <p class="admin-section-help">
+                        Si el personal no existe en el sistema, puede registrarlo desde cero.
+                    </p>
+                    <a th:href="@{/personal/registrar}" class="btn-institucional">
+                        <i class="bi bi-person-plus-fill" aria-hidden="true"></i>
+                        Registrar Personal Nuevo
+                    </a>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div th:replace="~{layout :: footer}"></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

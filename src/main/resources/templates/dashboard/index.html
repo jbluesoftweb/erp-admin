@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <th:block th:replace="~{layout :: head}"></th:block>
+    <link th:href="@{/css/dashboard.css}" rel="stylesheet">
+</head>
+
+<body>
+<!-- SIDEBAR -->
+<div th:replace="~{layout :: sidebar}"></div>
+
+<!-- SIDEBAR OVERLAY -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- MAIN WRAPPER -->
+<div class="main-wrapper">
+    <!-- HEADER -->
+    <div th:replace="~{layout :: header}"></div>
+
+    <!-- CONTENT AREA -->
+    <div class="content-area">
+        <!-- ALERTS -->
+        <div th:if="${success}" class="alert-custom alert-success">
+            <i class="bi bi-check-circle-fill"></i>
+            <span th:text="${success}"></span>
+        </div>
+        <div th:if="${error}" class="alert-custom alert-danger">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <!-- TÍTULO -->
+        <h2 class="dashboard-title">
+            <i class="bi bi-speedometer2"></i> Dashboard
+        </h2>
+
+        <!-- ROLES -->
+        <div class="roles-display">
+            <strong>Roles:</strong>
+            <span th:each="rol, iter : ${roles}">
+                    <span th:text="${rol}">Administrador de Departamento</span><span th:if="${!iter.last}">, </span>
+                </span>
+        </div>
+
+        <!-- CARDS DE ACCESO RÁPIDO -->
+        <div class="dashboard-cards">
+            <!-- REGISTRAR ASISTENCIA -->
+            <div class="dashboard-card green" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')">
+                <div class="dashboard-card-icon">
+                    <i class="bi bi-calendar-plus"></i>
+                </div>
+                <div class="dashboard-card-title">Registrar Asistencia</div>
+                <div class="dashboard-card-description">
+                    Registrar asistencia del departamento
+                </div>
+                <a th:href="@{/asistencia/registrar}" class="dashboard-card-button">
+                    <i class="bi bi-arrow-right-circle"></i>
+                    <span>Ir al módulo</span>
+                </a>
+            </div>
+
+            <!-- VER REGISTROS -->
+            <div class="dashboard-card blue" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')">
+                <div class="dashboard-card-icon">
+                    <i class="bi bi-eye"></i>
+                </div>
+                <div class="dashboard-card-title">Ver Registros</div>
+                <div class="dashboard-card-description">
+                    Consultar registros
+                </div>
+                <a th:href="@{/asistencia/imprimir}" class="dashboard-card-button">
+                    <i class="bi bi-arrow-right-circle"></i>
+                    <span>Ir al módulo</span>
+                </a>
+            </div>
+
+            <!-- CONSOLIDADO GENERAL -->
+            <div class="dashboard-card yellow" sec:authorize="hasAnyRole('ADMIN_APP', 'ADMIN_SYS')">
+                <div class="dashboard-card-icon">
+                    <i class="bi bi-file-earmark-bar-graph"></i>
+                </div>
+                <div class="dashboard-card-title">Consolidado General</div>
+                <div class="dashboard-card-description">
+                    Vista consolidada (Admin App)
+                </div>
+                <a th:href="@{/asistencia/consolidado}" class="dashboard-card-button">
+                    <i class="bi bi-arrow-right-circle"></i>
+                    <span>Ir al módulo</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- INFORMACIÓN DEL SISTEMA -->
+        <div class="system-info">
+            <div class="system-info-title">
+                <i class="bi bi-info-circle"></i>
+                Información del Sistema
+            </div>
+            <div class="system-info-grid">
+                <!-- COLUMNA 1 -->
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-gear"></i> Versión
+                    </div>
+                    <div class="system-info-value">
+                        ERP Admin - Asistencia v1.0.0
+                    </div>
+                </div>
+
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-database"></i> Base de Datos
+                    </div>
+                    <div class="system-info-value">
+                        <i class="bi bi-check-circle-fill"></i> PostgreSQL 16.1
+                    </div>
+                </div>
+
+                <!-- COLUMNA 2 -->
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-building"></i> Organización
+                    </div>
+                    <div class="system-info-value">
+                        Institución
+                    </div>
+                </div>
+
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-code-square"></i> ORM
+                    </div>
+                    <div class="system-info-value">
+                        <i class="bi bi-check-circle-fill"></i> Hibernate (JPA)
+                    </div>
+                </div>
+
+                <!-- COLUMNA 3 -->
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-stack"></i> Tecnologías
+                    </div>
+                    <div class="system-info-value">
+                        <i class="bi bi-check-circle-fill"></i> Spring Boot 4.0.3
+                    </div>
+                </div>
+
+                <div class="system-info-item">
+                    <div class="system-info-label">
+                        <i class="bi bi-palette"></i> Frontend
+                    </div>
+                    <div class="system-info-value">
+                        <i class="bi bi-check-circle-fill"></i> Bootstrap 5 + Thymeleaf
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- FOOTER -->
+<div th:replace="~{layout :: footer}"></div>
+
+<!-- SCRIPTS -->
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

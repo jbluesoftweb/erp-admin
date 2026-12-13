@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#0B1220">
+    <title>erp-admin</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/img/logo-icon.svg}">
+
+    <link th:href="@{/css/bootstrap-icons.min.css}" rel="stylesheet">
+    <link th:href="@{/css/jb-tokens.css}" rel="stylesheet">
+    <link th:href="@{/css/login.css}" rel="stylesheet">
+</head>
+<body class="jb-login">
+
+    <main class="jb-card">
+        <h1 class="jb-title">erp-admin</h1>
+        <p class="jb-sub">Sistemas de Administración Integrado</p>
+
+        <div th:if="${error}" class="jb-alert jb-alert-error" role="alert">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <span th:text="${error}"></span>
+        </div>
+        <div th:if="${message}" class="jb-alert jb-alert-success" role="status">
+            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+            <span th:text="${message}"></span>
+        </div>
+
+        <form id="login-form" th:action="@{/login}" method="post">
+            <div class="jb-field">
+                <label for="codigo" class="jb-label">Código</label>
+                <input type="text" id="codigo" name="codigo" class="jb-input"
+                       placeholder="9 dígitos"
+                       inputmode="numeric" autocomplete="username"
+                       maxlength="9" pattern="[0-9]{9}"
+                       title="El código tiene 9 dígitos"
+                       required autofocus>
+            </div>
+
+            <div class="jb-field">
+                <label for="password" class="jb-label">Contraseña</label>
+                <div class="jb-input-wrap">
+                    <input type="password" id="password" name="password"
+                           class="jb-input has-toggle"
+                           placeholder="Tu contraseña"
+                           autocomplete="current-password" required>
+                    <button type="button" id="toggle-password" class="jb-toggle"
+                            aria-label="Mostrar contraseña" aria-pressed="false">
+                        <i class="bi bi-eye" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <span id="caps-hint" class="jb-caps" role="status">
+                    <i class="bi bi-exclamation-circle" aria-hidden="true"></i> Bloq Mayús está activado
+                </span>
+            </div>
+
+            <button type="submit" id="login-submit" class="jb-btn">
+                <span class="jb-spinner" aria-hidden="true"></span>
+                <span>Ingresar</span>
+            </button>
+        </form>
+    </main>
+
+    <script th:src="@{/js/login.js}"></script>
+</body>
+</html>

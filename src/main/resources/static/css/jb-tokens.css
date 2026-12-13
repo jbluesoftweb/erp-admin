@@ -1,0 +1,149 @@
+/* ==========================================================
+   JBlueSoft design tokens — única fuente de verdad del diseño.
+   Colores, tipografía y espaciado se definen aquí y el resto
+   de hojas de estilo solo los consumen con var(--...).
+   ========================================================== */
+
+@font-face { font-family: "Space Grotesk"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("../fonts/jb/space-grotesk-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-style: normal; font-display: swap;
+  src: url("../fonts/jb/space-grotesk-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("../fonts/jb/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap;
+  src: url("../fonts/jb/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap;
+  src: url("../fonts/jb/inter-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  /* Marca */
+  --jb-bg:        #0B1220;   /* fondo oscuro principal */
+  --jb-bg-2:      #121B2E;   /* superficies sobre el fondo oscuro */
+  --jb-primary:   #2E7DF6;   /* azul de acción */
+  --jb-primary-h: #1F6BE0;   /* azul al pasar el mouse */
+  --jb-accent:    #38BDF8;   /* cian cielo (acento secundario) */
+  --jb-text:      #E8ECF4;   /* texto sobre oscuro */
+  --jb-text-2:    #8A93A6;   /* texto secundario */
+  --jb-border:    rgba(232, 236, 244, .12);
+  --jb-border-h:  rgba(232, 236, 244, .25);  /* borde al pasar el mouse */
+  --jb-primary-d: #1A5CC4;   /* azul del botón al pasar el mouse */
+  --jb-on-primary:       #FFFFFF;                  /* texto sobre azul */
+  --jb-on-primary-muted: rgba(255, 255, 255, .4);
+  --jb-placeholder:      #7A849A;
+  --jb-primary-soft:     rgba(46, 125, 246, .16);  /* fondo de íconos */
+  --jb-primary-glow:     rgba(46, 125, 246, .28);  /* halo del panel de marca */
+  --jb-primary-shadow:   rgba(46, 125, 246, .35);  /* sombra del botón */
+  --jb-accent-glow:      rgba(56, 189, 248, .16);
+  --jb-focus-ring:       rgba(56, 189, 248, .22);  /* anillo de foco */
+  --jb-shadow-card:      0 24px 60px rgba(0, 0, 0, .35);
+
+  /* Estados */
+  --jb-danger:    #F87171;
+  --jb-success:   #4ADE80;
+  --jb-warning:   #FBBF24;
+  --jb-danger-bg:      rgba(248, 113, 113, .12);
+  --jb-danger-border:  rgba(248, 113, 113, .35);
+  --jb-danger-text:    #FCA5A5;
+  --jb-success-bg:     rgba(74, 222, 128, .10);
+  --jb-success-border: rgba(74, 222, 128, .30);
+  --jb-success-text:   #86EFAC;
+
+  /* Tema claro (panel interno: contenido, cabecera, pie) */
+  --jb-page-bg:       #F4F6FA;   /* fondo del área de contenido */
+  --jb-surface:       #FFFFFF;   /* cabecera, desplegables */
+  --jb-surface-hover: #EEF2F8;   /* hover sobre superficie clara */
+  --jb-ink:           #0F172A;   /* texto principal sobre claro */
+  --jb-ink-2:         #5B6477;   /* texto secundario sobre claro */
+  --jb-line:          #E3E8F0;   /* bordes sobre claro */
+  --jb-focus-light:   #0284C7;   /* anillo de foco cian sobre claro (el cian de marca no llega a 3:1 sobre blanco) */
+  --jb-danger-ink:    #C62828;   /* acción destructiva sobre claro */
+
+  /* Barra lateral (sobre --jb-bg) */
+  --jb-nav-hover:     rgba(232, 236, 244, .06);
+  --jb-nav-active:    var(--jb-primary-soft);
+  --jb-nav-disabled:  var(--jb-placeholder);
+  --jb-overlay:       rgba(2, 6, 23, .6);
+
+  /* Sombras del marco */
+  --jb-shadow-header: 0 1px 2px rgba(15, 23, 42, .04);
+  --jb-shadow-pop:    0 12px 32px rgba(15, 23, 42, .14), 0 2px 6px rgba(15, 23, 42, .06);
+  --jb-shadow-drawer: 8px 0 32px rgba(0, 0, 0, .35);
+
+  /* Componentes sobre tema claro (tarjetas, tablas, formularios, botones) */
+  --jb-surface-2:      #F8FAFC;   /* encabezados de tabla, zonas secundarias */
+  --jb-line-strong:    #858FA3;   /* borde de inputs (>= 3:1 sobre blanco, WCAG 1.4.11) */
+  --jb-ink-3:          #64708A;   /* placeholder, pistas (>= 4.5:1 sobre blanco) */
+  --jb-link:           #1A5CC4;   /* enlaces y texto azul sobre claro */
+  --jb-link-h:         #144A9E;
+  --jb-primary-active: #164FA8;   /* botón azul presionado */
+  --jb-primary-tint:   #E8F0FE;   /* cuadro de ícono azul */
+  --jb-accent-h:       #0EA5E9;   /* botón cian al pasar el mouse */
+  --jb-accent-active:  #0284C7;
+  --jb-accent-tint:    #E0F4FD;   /* cuadro de ícono cian */
+  --jb-accent-ink:     #075985;   /* ícono/texto cian sobre tinte claro */
+  --jb-neutral:        #475569;   /* botón secundario */
+  --jb-neutral-h:      #334155;
+  --jb-input-focus:    rgba(56, 189, 248, .35);  /* halo cian alrededor del borde azul */
+  --jb-row-hover:      #F3F6FB;
+  --jb-shadow-sm:      0 1px 2px rgba(15, 23, 42, .05), 0 1px 3px rgba(15, 23, 42, .05);
+  --jb-shadow-md:      0 6px 18px rgba(15, 23, 42, .08), 0 2px 4px rgba(15, 23, 42, .04);
+  --jb-disabled-bg:    #E9EDF3;   /* controles deshabilitados: sin opacidad, contraste >= 4.5:1 */
+  --jb-disabled-ink:   var(--jb-ink-2);
+  --jb-content-max:    1440px;    /* ancho máximo del contenido en pantallas grandes */
+
+  /* Estados semánticos sobre claro: sólido (fondo de botón), tenue (fondo de
+     alerta/badge), tinta (texto sobre tenue) y línea (borde). */
+  --jb-success-solid:  #15803D;
+  --jb-success-solid-h:#166534;
+  --jb-success-subtle: #E9F7EF;
+  --jb-success-ink:    #14532D;
+  --jb-success-line:   #B5E2C6;
+  --jb-warning-solid:  #FBBF24;   /* con texto --jb-ink */
+  --jb-warning-solid-h:#F59E0B;
+  --jb-warning-subtle: #FEF6E0;
+  --jb-warning-ink:    #713F12;
+  --jb-warning-line:   #F3D99A;
+  --jb-warning-text:   #B45309;   /* ámbar legible sobre blanco (text-warning) */
+  --jb-danger-solid:   var(--jb-danger-ink);
+  --jb-danger-solid-h: #A61F1F;
+  --jb-danger-subtle:  #FDEDED;
+  --jb-danger-ink-2:   #8A1C1C;   /* texto sobre --jb-danger-subtle */
+  --jb-danger-line:    #F3C1C1;
+  --jb-info-solid:     #0369A1;   /* cian oscuro: lleva texto blanco (bg-info + text-white) */
+  --jb-info-subtle:    #E6F6FD;
+  --jb-info-ink:       #075985;
+  --jb-info-line:      #B3E1F6;
+
+  /* Violeta: cuarto tono para diferenciar categorías (rol ADMIN_DPTO) */
+  --jb-violet-subtle: #F1EBFD;
+  --jb-violet-ink:    #5B21B6;
+  --jb-violet-line:   #D4C3F7;
+
+  /* Hoja impresa (asistencia/imprimir): blanco y negro, sin la marca.
+     Son los valores originales; cambiarlos cambia el documento impreso. */
+  --jb-print-paper:    #FFFFFF;
+  --jb-print-ink:      #000000;
+  --jb-print-head-bg:  #F0F0F0;   /* encabezados de tabla */
+  --jb-print-group-bg: #F5F5F5;   /* fila de grupo de ocurrencia */
+
+  /* Tripletes RGB para las utilidades de Bootstrap (bg-*, text-*, focus) */
+  --jb-primary-h-rgb:      31, 107, 224;
+  --jb-link-rgb:           26, 92, 196;
+  --jb-link-h-rgb:         20, 74, 158;
+  --jb-ink-rgb:            15, 23, 42;
+  --jb-neutral-rgb:        71, 85, 105;
+  --jb-success-solid-rgb:  21, 128, 61;
+  --jb-warning-solid-rgb:  251, 191, 36;
+  --jb-danger-solid-rgb:   198, 40, 40;
+  --jb-info-solid-rgb:     3, 105, 161;
+  --jb-accent-rgb:         56, 189, 248;
+  --jb-surface-rgb:        255, 255, 255;
+
+  /* Tipografía */
+  --jb-font-title: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --jb-font-body:  "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Forma */
+  --jb-radius:    12px;
+  --jb-radius-sm: 8px;
+}

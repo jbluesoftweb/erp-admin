@@ -1,0 +1,21 @@
+/* ==========================================================================
+   Asistencia — Actualizar registro
+   Alertas, barra de información y tablas vienen de common.css.
+   ========================================================================== */
+
+/* Tablet y celular: la barra de información en una sola columna */
+@media (max-width: 991.98px) {
+    .info-bar {
+        grid-template-columns: 1fr;
+        text-align: center;
+    }
+
+    .info-bar .date-display,
+    .info-bar .effective-counter {
+        justify-self: center;
+    }
+}
+
+/* Modal "Eliminar registro adelantado" */
+#modalConfirmarEliminarAdelantado .modal-body { font-size: 15px; }
+#modalConfirmarEliminarAdelantado .modal-footer form { display: inline; margin: 0; }

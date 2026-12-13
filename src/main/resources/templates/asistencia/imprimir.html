@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:replace="~{layout :: head}"></th:block>
+
+    <link th:href="@{/css/asistencia-imprimir.css}" rel="stylesheet">
+</head>
+
+<body>
+<!-- SIDEBAR -->
+<div class="no-print">
+    <div th:replace="~{layout :: sidebar}"></div>
+</div>
+
+<!-- SIDEBAR OVERLAY -->
+<div class="sidebar-overlay no-print" id="sidebarOverlay"></div>
+
+<!-- MAIN WRAPPER -->
+<div class="main-wrapper">
+    <!-- TOP HEADER -->
+    <div class="no-print">
+        <div th:replace="~{layout :: header}"></div>
+    </div>
+
+    <!-- CONTENT AREA -->
+    <div class="content-area">
+        <!-- ALERTS -->
+        <div th:if="${success}" class="alert-custom alert-success no-print">
+            <i class="bi bi-check-circle-fill"></i>
+            <span th:text="${success}"></span>
+        </div>
+
+        <div th:if="${error}" class="alert-custom alert-danger no-print">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span th:text="${error}"></span>
+        </div>
+
+        <div th:if="${fechaSeleccionada == null}" class="alert-custom alert-info no-print">
+            <i class="bi bi-info-circle-fill"></i>
+            <span>Seleccione una fecha para visualizar el registro de asistencia</span>
+        </div>
+
+        <!-- CONTROLES DE IMPRESIÓN -->
+        <div class="controls-bar no-print">
+            <div class="date-selector">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                <label for="fechaRegistroInput">Selecciona la fecha:</label>
+                <input type="date"
+                       id="fechaRegistroInput"
+                       th:value="${fechaSeleccionada}">
+            </div>
+
+            <button type="button"
+                    class="btn-institucional"
+                    id="btnImprimir"
+                    onclick="imprimirRegistro()">
+                <i class="bi bi-printer" aria-hidden="true"></i> Imprimir
+            </button>
+        </div>
+
+        <!-- CONTENIDO PARA IMPRIMIR (Oculto en pantalla) -->
+        <div class="print-only" th:if="${resumen != null}">
+            <div class="cuerpo">
+                <!-- COLUMNA IZQUIERDA -->
+                <div class="izquierda">
+
+                    <!-- TÍTULO -->
+                    <h2 class="registro-title">
+                        REGISTRO - <span th:text="${resumen.nombreDepartamento}">DEPARTAMENTO</span>
+                        DEL <span th:text="${#temporals.format(resumen.fechaRegistro, 'dd/MM/yyyy')}">09/03/2026</span>
+                    </h2>
+
+                    <!-- CUADRO RESUMEN -->
+                    <table class="registro-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 25%;">PERSONAL</th>
+                            <th style="width: 25%;" th:text="${#strings.toUpperCase(etiquetas['rrhh.personal.grupo1'])}">GRUPO 1</th>
+                            <th style="width: 25%;" th:text="${#strings.toUpperCase(etiquetas['rrhh.personal.grupo2'])}">GRUPO 2</th>
+                            <th style="width: 25%;">TOTAL</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td>EFECTIVOS</td>
+                            <td th:text="${resumen.efectivosGrupo1}">5</td>
+                            <td th:text="${resumen.efectivosGrupo2}">8</td>
+                            <td th:text="${resumen.efectivosTotal}">13</td>
+                        </tr>
+                        <tr>
+                            <td>DESCUENTOS</td>
+                            <td th:text="${resumen.descuentosGrupo1}">1</td>
+                            <td th:text="${resumen.descuentosGrupo2}">2</td>
+                            <td th:text="${resumen.descuentosTotal}">3</td>
+                        </tr>
+                        <tr>
+                            <td>DISPONIBLES</td>
+                            <td th:text="${resumen.disponiblesGrupo1}">4</td>
+                            <td th:text="${resumen.disponiblesGrupo2}">6</td>
+                            <td th:text="${resumen.disponiblesTotal}">10</td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- OCURRENCIAS GRUPO 1 -->
+                    <h3 class="section-header" th:text="'OCURRENCIAS ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo1'])}">OCURRENCIAS GRUPO 1</h3>
+                    <table class="registro-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 7%;">N°</th>
+                            <th style="width: 10%;" th:text="${#strings.toUpperCase(etiquetas['rrhh.personal.nivel'])}">NIVEL</th>
+                            <th style="width: 30%;">NOMBRE</th>
+                            <th style="width: 18%;">FECHA INICIO</th>
+                            <th style="width: 18%;">FECHA FIN</th>
+                            <th style="width: 17%;">DETALLE</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <th:block th:if="${ocurrenciasGrupo1 != null and !ocurrenciasGrupo1.isEmpty()}">
+                            <th:block th:each="entry : ${ocurrenciasGrupo1}">
+                                <!-- Header de grupo de ocurrencia -->
+                                <tr>
+                                    <td colspan="6" class="ocurrencia-group">
+                                        PERSONAL - <span th:text="${entry.key}">PERMISO</span>
+                                    </td>
+                                </tr>
+                                <!-- Registros de esa ocurrencia -->
+                                <tr th:each="registro, iter : ${entry.value}">
+                                    <td th:text="${iter.count}">1</td>
+                                    <td th:text="${registro.nivelSnapshot + ' ' + registro.especialidadSnapshot}">TS Sec</td>
+                                    <td th:text="${registro.fullName}" style="text-align: left;">PÉREZ GARCÍA JUAN</td>
+                                    <td th:text="${registro.fechaInicio != null ? #temporals.format(registro.fechaInicio, 'dd/MM/yyyy') : ''}">01/03/2026</td>
+                                    <td th:text="${registro.fechaTermino != null ? #temporals.format(registro.fechaTermino, 'dd/MM/yyyy') : ''}">05/03/2026</td>
+                                    <td th:text="${registro.detalle != null ? registro.detalle : ''}" style="text-align: left;"></td>
+                                </tr>
+                            </th:block>
+                        </th:block>
+                        <tr th:if="${ocurrenciasGrupo1 == null or ocurrenciasGrupo1.isEmpty()}">
+                            <td colspan="6">No hay ocurrencias de [[${etiquetas['rrhh.personal.grupo1']}]]</td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                    <!-- OCURRENCIAS GRUPO 2 -->
+                    <h3 class="section-header" th:text="'OCURRENCIAS ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo2'])}">OCURRENCIAS GRUPO 2</h3>
+                    <table class="registro-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 7%;">N°</th>
+                            <th style="width: 10%;" th:text="${#strings.toUpperCase(etiquetas['rrhh.personal.nivel'])}">NIVEL</th>
+                            <th style="width: 30%;">NOMBRE</th>
+                            <th style="width: 18%;">FECHA INICIO</th>
+                            <th style="width: 18%;">FECHA FIN</th>
+                            <th style="width: 17%;">DETALLE</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <th:block th:if="${ocurrenciasGrupo2 != null and !ocurrenciasGrupo2.isEmpty()}">
+                            <th:block th:each="entry : ${ocurrenciasGrupo2}">
+                                <!-- Header de grupo de ocurrencia -->
+                                <tr>
+                                    <td colspan="6" class="ocurrencia-group">
+                                        PERSONAL - <span th:text="${entry.key}">PERMISO</span>
+                                    </td>
+                                </tr>
+                                <!-- Registros de esa ocurrencia -->
+                                <tr th:each="registro, iter : ${entry.value}">
+                                    <td th:text="${iter.count}">1</td>
+                                    <td th:text="${registro.nivelSnapshot + ' ' + registro.especialidadSnapshot}">ING Sec</td>
+                                    <td th:text="${registro.fullName}" style="text-align: left;">LÓPEZ RUIZ PEDRO</td>
+                                    <td th:text="${registro.fechaInicio != null ? #temporals.format(registro.fechaInicio, 'dd/MM/yyyy') : ''}">02/03/2026</td>
+                                    <td th:text="${registro.fechaTermino != null ? #temporals.format(registro.fechaTermino, 'dd/MM/yyyy') : ''}">02/03/2026</td>
+                                    <td th:text="${registro.detalle != null ? registro.detalle : ''}" style="text-align: left;"></td>
+                                </tr>
+                            </th:block>
+                        </th:block>
+                        <tr th:if="${ocurrenciasGrupo2 == null or ocurrenciasGrupo2.isEmpty()}">
+                            <td colspan="6">No hay ocurrencias de [[${etiquetas['rrhh.personal.grupo2']}]]</td>
+                        </tr>
+                        </tbody>
+                    </table>
+
+                </div>
+
+                <!-- COLUMNA DERECHA -->
+                <div class="derecha">
+                    <h1>PERSONAL PRESENTE</h1>
+
+                    <table class="registro-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 10%;">N°</th>
+                            <th style="width: 15%;" th:text="${#strings.toUpperCase(etiquetas['rrhh.personal.nivel'])}">NIVEL</th>
+                            <th style="width: 75%;">NOMBRE</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${personalPresente != null}" th:each="registro, iter : ${personalPresente}">
+                            <td th:text="${iter.count}">1</td>
+                            <td th:text="${registro.nivelSnapshot + ' ' + registro.especialidadSnapshot}">TS Sec</td>
+                            <td th:text="${registro.fullName}" style="text-align: left;">VARGAS SOTO LUIS</td>
+                        </tr>
+                        <tr th:if="${personalPresente == null or personalPresente.isEmpty()}">
+                            <td colspan="3">No hay personal presente</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- FOOTER -->
+<div class="no-print">
+    <div th:replace="~{layout :: footer}"></div>
+</div>
+
+<!-- SCRIPTS -->
+<div th:replace="~{layout :: scripts}"></div>
+
+<script>
+    function imprimirRegistro() {
+        const fechaInput = document.getElementById('fechaRegistroInput');
+        const fecha = fechaInput.value;
+
+        if (!fecha) {
+            alert('Por favor seleccione una fecha');
+            return;
+        }
+
+        // Recargar con fecha y luego imprimir
+        window.location.href = '/asistencia/imprimir?fecha=' + fecha;
+    }
+
+    // Si hay fecha seleccionada y datos cargados, abrir impresión automáticamente
+    document.addEventListener('DOMContentLoaded', function() {
+        const hayDatos = document.querySelector('.print-only');
+        if (hayDatos && hayDatos.querySelector('.cuerpo')) {
+            // Esperar un poco para que todo cargue
+            setTimeout(function() {
+                window.print();
+            }, 500);
+        }
+    });
+</script>
+</body>
+</html>
