@@ -6,6 +6,7 @@ import lat.jbluesoft.erpadmin.rrhh.model.Personal;
 import lat.jbluesoft.erpadmin.asistencia.repository.RegistroDiarioRepository;
 import lat.jbluesoft.erpadmin.rrhh.repository.PersonalRepository;
 import lat.jbluesoft.erpadmin.iam.service.UsuarioService;
+import lat.jbluesoft.erpadmin.rrhh.service.PersonalConRegistrosException;
 import lat.jbluesoft.erpadmin.rrhh.service.PersonalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -146,7 +147,7 @@ public class PersonalServiceImpl implements PersonalService {
                         .distinct()
                         .reduce((a, b) -> a + ", " + b)
                         .orElse("");
-                throw new IllegalStateException(
+                throw new PersonalConRegistrosException(
                         personal.getFullName() + " tiene un registro en " +
                                 existente.getDepartamento().getDescripcionCorta() +
                                 " para el/los día(s): " + fechas +
@@ -248,7 +249,7 @@ public class PersonalServiceImpl implements PersonalService {
                     .distinct()
                     .reduce((a, b) -> a + ", " + b)
                     .orElse("");
-            throw new IllegalStateException(
+            throw new PersonalConRegistrosException(
                     personal.getFullName() + " tiene un registro en " +
                             departamentoEnRegistro + " para el/los día(s): " + fechas +
                             ". Elimine ese(esos) registro(s) antes de mover al personal.");
