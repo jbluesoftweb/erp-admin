@@ -35,18 +35,20 @@ datos. Ver [Personalización](#personalización) más abajo.
    CREATE DATABASE tu_base OWNER tu_usuario;
    ```
 
-2. Crear el esquema completo (tablas, vistas, triggers) y cargar los
-   datos de ejemplo para poder iniciar sesión por primera vez,
-   ejecutando los scripts con ese mismo usuario y **en este orden**:
+2. Crear el esquema completo (tablas, vistas, triggers, más los datos
+   base que la aplicación necesita siempre: la empresa `SIN_EMPRESA` y su
+   departamento `SIN_DPTO`, los tipos de personal 1 y 2 (`GRUPO1`,
+   `GRUPO2`), las ocurrencias `ASI` y `PER`, el sistema `ASISTENCIA`, los
+   roles y las etiquetas de pantalla) y cargar los datos de ejemplo para
+   poder iniciar sesión por primera vez, ejecutando los scripts con ese
+   mismo usuario y **en este orden**:
 
    ```bash
    psql -h localhost -U tu_usuario -d tu_base -f db/init-schema.sql
    psql -h localhost -U tu_usuario -d tu_base -f db/seed_demo.sql
    ```
 
-   Usa una base de datos nueva y vacía: la aplicación asume que la
-   ocurrencia "Asistió" es la número 1. Ver
-   [Datos de ejemplo](#datos-de-ejemplo-sucursal-demo) abajo para el
+   Ver [Datos de ejemplo](#datos-de-ejemplo-sucursal-demo) abajo para el
    detalle de qué crea el segundo script y con qué usuarios podrás
    loguearte.
 
@@ -88,12 +90,12 @@ Para tu propia organización, parte de este archivo y cámbiale los datos.
 |---|---|
 | Sucursal (`rrhh.empresa`) | `DEMO` |
 | Departamentos | `Dpto1`, `Dpto2`, `Dpto3` |
-| Tipos de personal (grupos) | `VIGILANTE`, `SUPERVISOR` |
+| Tipos de personal (grupos) | `VIGILANTE` (tipo 1) y `SUPERVISOR` (tipo 2): renombra los genéricos `GRUPO1` y `GRUPO2` |
 | Niveles | `TS` (Técnico en Seguridad) para vigilantes; `ING` (Ingeniero en Seguridad) para supervisores |
 | Especialidad | `Sec` (Seguridad), en ambos tipos |
 | Personal | 20 trabajadores, códigos `300000001` a `300000020`, repartidos entre los 3 departamentos |
-| Ocurrencias de asistencia | `ASI` Asistió, `PER` Permiso, `HOS` Hospitalizado |
-| Etiquetas de pantalla | nivel, grupo 1 (Vigilantes), grupo 2 (Supervisores), departamento, especialidad |
+| Ocurrencias de asistencia | agrega `HOS` Hospitalizado a las base `ASI` Asistió y `PER` Permiso |
+| Etiquetas de pantalla | personaliza grupo 1 como "Vigilantes" y grupo 2 como "Supervisores" (si no tenían ya un valor propio) |
 
 Usuarios con acceso. Contraseña de demostración **`Peru123`**: es
 **solo para la demo**. No cargues `seed_demo.sql` en producción ni dejes
@@ -113,12 +115,11 @@ obliga a cambiar la contraseña en el primer login (ver
 El resto del personal no tiene usuario: lo registra el `ADMIN_DPTO` de su
 departamento.
 
-> **Notas:** (1) La aplicación asume que la ocurrencia "Asistió" tiene
-> `id_ocurrencia = 1` y código `ASI`, y que el grupo 1 es el tipo de
-> personal con id 1 y el grupo 2 el de id 2. El script ya lo respeta si
-> se ejecuta sobre una base nueva. (2) Las etiquetas se cargan en memoria
-> al arrancar: si las modificas directamente en la base, reinicia la
-> aplicación.
+> **Notas:** (1) La aplicación reconoce la ocurrencia "Asistió" por su
+> código `ASI` (no por su id), y toma como grupo 1 el tipo de personal
+> con id 1 y como grupo 2 el de id 2; `db/init-schema.sql` los crea así.
+> (2) Las etiquetas se cargan en memoria al arrancar: si las modificas
+> directamente en la base, reinicia la aplicación.
 
 ### Contraseñas de los usuarios
 
@@ -135,6 +136,17 @@ cierra la sesión y debe ingresar de nuevo con la nueva contraseña.
 Si tu base se creó con una versión anterior de `db/init-schema.sql`, aplica
 las migraciones de `db/migrations/` en orden. Cada una es idempotente
 (puede ejecutarse más de una vez) y no borra datos.
+
+La base también debe tener los datos base: la empresa `SIN_EMPRESA` y,
+dentro de ella, el departamento `SIN_DPTO` (sin ellos falla "Mover a
+SIN_EMPRESA" y la opción "Agregar" no encuentra a nadie), los tipos de
+personal con id 1 y 2, las ocurrencias `ASI` y `PER`, el sistema
+`ASISTENCIA`, los roles `ADMIN_SYS`, `ADMIN_APP` y `ADMIN_DPTO`, y las 5
+etiquetas de pantalla. `db/init-schema.sql` los crea en las bases nuevas;
+si a la tuya le falta alguno, ejecuta el bloque *Datos base obligatorios*
+del final de ese script. Es idempotente: solo agrega lo que falta y no
+modifica lo que ya existe (nombres, colores ni etiquetas personalizadas).
+Si agregó etiquetas, reinicia la aplicación.
 
 **`001_debe_cambiar_password.sql`** agrega la columna
 `iam.usuario.debe_cambiar_password` y marca a **todos** los usuarios

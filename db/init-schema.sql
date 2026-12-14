@@ -3,7 +3,11 @@
 --
 -- Esquema completo de erpadmin para una instalación nueva.
 -- Crea los esquemas, tablas y demás objetos de la base (secuencias,
--- restricciones, índices, funciones y triggers).
+-- restricciones, índices, funciones y triggers) y los datos base que la
+-- app necesita siempre (bloque "Datos base obligatorios", al final): la
+-- empresa SIN_EMPRESA y su departamento SIN_DPTO, los tipos de personal 1
+-- y 2, las ocurrencias ASI y PER, el sistema ASISTENCIA, los roles y las
+-- etiquetas de pantalla.
 -- Ejecutar sobre una base vacía y después cargar los datos iniciales.
 --
 -- Uso:
@@ -521,6 +525,94 @@ ALTER TABLE ONLY rrhh.nivel ADD CONSTRAINT nivel_id_tipo_personal_fkey FOREIGN K
 ALTER TABLE ONLY rrhh.personal ADD CONSTRAINT personal_id_departamento_fkey FOREIGN KEY (id_departamento) REFERENCES rrhh.departamento(id_departamento);
 ALTER TABLE ONLY rrhh.personal ADD CONSTRAINT personal_id_especialidad_fkey FOREIGN KEY (id_especialidad) REFERENCES rrhh.especialidad(id_especialidad);
 ALTER TABLE ONLY rrhh.personal ADD CONSTRAINT personal_id_nivel_fkey FOREIGN KEY (id_nivel) REFERENCES rrhh.nivel(id_nivel);
+
+--
+-- Datos base obligatorios
+--
+-- Lo que la app necesita siempre, con valores genéricos (no de un rubro).
+-- Cada institución los renombra después desde la propia app.
+--
+-- Idempotente y seguro sobre una base existente: cada INSERT solo agrega
+-- lo que falta y nunca modifica ni borra filas que ya existen (no cambia
+-- descripciones, colores ni etiquetas personalizadas). Puede ejecutarse
+-- solo este bloque, las veces que haga falta.
+--
+
+-- SIN_EMPRESA (rrhh.empresa) y su departamento SIN_DPTO: reciben al
+-- personal que sale de una sucursal ("Mover a SIN_EMPRESA") y desde ahí
+-- otra sucursal lo incorpora ("Agregar"). La app los busca por
+-- descripcion_corta, nunca por id.
+
+INSERT INTO rrhh.empresa (descripcion_corta, descripcion_larga)
+SELECT 'SIN_EMPRESA', 'Sin empresa'
+WHERE NOT EXISTS (SELECT 1 FROM rrhh.empresa WHERE descripcion_corta = 'SIN_EMPRESA');
+
+INSERT INTO rrhh.departamento (descripcion_corta, descripcion_larga, enabled, id_empresa)
+SELECT 'SIN_DPTO', 'Sin departamento', true, e.id_empresa
+FROM rrhh.empresa e
+WHERE e.descripcion_corta = 'SIN_EMPRESA'
+  AND NOT EXISTS (SELECT 1 FROM rrhh.departamento WHERE descripcion_corta = 'SIN_DPTO')
+ORDER BY e.id_empresa
+LIMIT 1;
+
+-- Tipos de personal: la app separa al personal en dos grupos por id
+-- (grupo 1 = id_tipo_personal 1, grupo 2 = id_tipo_personal 2), así que
+-- se crean con id fijo. Si ya existe ese id o esa descripcion_corta, no
+-- se toca.
+
+INSERT INTO rrhh.tipo_personal (id_tipo_personal, descripcion_corta, descripcion_larga)
+SELECT v.id, v.corta, v.larga
+FROM (VALUES (1, 'GRUPO1', 'Grupo 1'),
+             (2, 'GRUPO2', 'Grupo 2')) AS v(id, corta, larga)
+WHERE NOT EXISTS (SELECT 1 FROM rrhh.tipo_personal t
+                  WHERE t.id_tipo_personal = v.id OR t.descripcion_corta = v.corta);
+
+-- Los ids anteriores se dieron a mano: si la secuencia quedó por detrás
+-- del mayor id, se adelanta para que el próximo tipo no choque. Si ya va
+-- por delante (base existente), no se toca.
+SELECT pg_catalog.setval('rrhh.tipo_personal_id_tipo_personal_seq', m.max_id)
+FROM (SELECT max(id_tipo_personal) AS max_id FROM rrhh.tipo_personal) m,
+     rrhh.tipo_personal_id_tipo_personal_seq s
+WHERE m.max_id >= CASE WHEN s.is_called THEN s.last_value + 1 ELSE s.last_value END;
+
+-- Ocurrencias fijas: ASI (Asistió) y PER (Permiso). La app las busca por
+-- código, nunca por id. ASI es la única DISPONIBLE y con almuerzo; ninguna
+-- de las dos puede editarse desde la app.
+
+INSERT INTO asistencia.ocurrencia (codigo, descripcion, tipo, color, orden, enabled, almuerzo)
+SELECT v.codigo, v.descripcion, v.tipo, v.color, v.orden, true, v.almuerzo
+FROM (VALUES ('ASI', 'Asistió', 'DISPONIBLE', '#28a745', 1, true),
+             ('PER', 'Permiso', 'DESCUENTO',  '#ffc107', 2, false)) AS v(codigo, descripcion, tipo, color, orden, almuerzo)
+WHERE NOT EXISTS (SELECT 1 FROM asistencia.ocurrencia o WHERE o.codigo = v.codigo);
+
+-- Sistema ASISTENCIA y roles: el login solo carga los roles que el
+-- usuario tiene en el sistema ASISTENCIA.
+
+INSERT INTO iam.sistema (codigo, descripcion_corta, descripcion_larga, url)
+SELECT 'ASISTENCIA', 'Asistencia', 'Sistema de Registro de Asistencia', '/asistencia'
+WHERE NOT EXISTS (SELECT 1 FROM iam.sistema WHERE codigo = 'ASISTENCIA');
+
+INSERT INTO iam.rol (codigo, descripcion)
+SELECT v.codigo, v.descripcion
+FROM (VALUES ('ADMIN_SYS',  'Administrador del Sistema'),
+             ('ADMIN_APP',  'Administrador de la Aplicación'),
+             ('ADMIN_DPTO', 'Administrador de Departamento')) AS v(codigo, descripcion)
+WHERE NOT EXISTS (SELECT 1 FROM iam.rol r WHERE r.codigo = v.codigo);
+
+-- Etiquetas de pantalla (core.etiqueta): la app lee estas 5 claves; sin
+-- ellas los títulos y columnas salen vacíos. Sin valor personalizado: la
+-- app muestra el valor por defecto hasta que se cambie desde
+-- Menú → SISTEMA → Administrar Etiquetas. La app las carga en memoria al
+-- arrancar: si este bloque agrega alguna, reiníciela.
+
+INSERT INTO core.etiqueta (clave, valor_defecto, valor_personalizado, descripcion)
+VALUES
+    ('rrhh.personal.nivel',        'Nivel',        NULL, 'Nivel del personal'),
+    ('rrhh.personal.grupo1',       'Grupo 1',      NULL, 'Grupo 1 de personal'),
+    ('rrhh.personal.grupo2',       'Grupo 2',      NULL, 'Grupo 2 de personal'),
+    ('rrhh.personal.departamento', 'Departamento', NULL, 'Departamento del personal'),
+    ('rrhh.personal.especialidad', 'Especialidad', NULL, 'Especialidad del personal')
+ON CONFLICT (clave) DO NOTHING;
 
 --
 -- Fin

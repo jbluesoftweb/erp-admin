@@ -4,13 +4,17 @@
 -- Sucursal DEMO de "Blue Security" (empresa de seguridad y
 -- vigilancia) con su estructura y 20 trabajadores de ejemplo.
 --
--- REQUISITO: el esquema ya existe (db/init-schema.sql).
+-- REQUISITO: el esquema y sus datos base ya existen (db/init-schema.sql,
+-- con su bloque "Datos base obligatorios"): tipos de personal 1 y 2,
+-- ocurrencias ASI y PER, sistema ASISTENCIA, roles y etiquetas. Este
+-- script los usa y personaliza para la demo; no los vuelve a crear.
 -- Es idempotente: se puede correr más de una vez sin duplicar datos.
 --
 -- Estructura:
 --   Sucursal (rrhh.empresa) ........ DEMO
 --   Departamentos .................. Dpto1, Dpto2, Dpto3
---   Tipos de personal (grupos) ..... VIGILANTE, SUPERVISOR
+--   Tipos de personal (grupos) ..... VIGILANTE (tipo 1), SUPERVISOR (tipo 2):
+--                                    renombra los genéricos GRUPO1 y GRUPO2
 --   Niveles ........................ TS (Técnico en Seguridad) -> VIGILANTE
 --                                    ING (Ingeniero en Seguridad) -> SUPERVISOR
 --   Especialidad ................... Sec (Seguridad), en ambos tipos
@@ -26,8 +30,8 @@
 --   300000003  Supervisor Dpto1 -> ADMIN_DPTO (registra al personal de Dpto1)
 --   300000004  Supervisor Dpto2 -> ADMIN_DPTO (registra al personal de Dpto2)
 --   300000005  Supervisor Dpto3 -> ADMIN_DPTO (registra al personal de Dpto3)
--- Ocurrencias de asistencia: ASI (Asistió), PER (Permiso), HOS (Hospitalizado).
--- Etiquetas de pantalla (core.etiqueta): nivel, grupo1, grupo2, departamento, especialidad.
+-- Ocurrencias de asistencia: agrega HOS (Hospitalizado) a ASI y PER.
+-- Etiquetas de pantalla: personaliza grupo1 = Vigilantes, grupo2 = Supervisores.
 -- Los demás trabajadores (300000006 ... 300000020) no tienen usuario.
 -- Los DNI y nombres son ficticios.
 -- ============================================================
@@ -45,18 +49,24 @@ SELECT v.corta, v.larga, true, (SELECT id_empresa FROM rrhh.empresa WHERE descri
 FROM (VALUES ('Dpto1','Departamento 1'),('Dpto2','Departamento 2'),('Dpto3','Departamento 3')) AS v(corta, larga)
 WHERE NOT EXISTS (SELECT 1 FROM rrhh.departamento d WHERE d.descripcion_corta = v.corta);
 
--- 3. Tipos de personal
-INSERT INTO rrhh.tipo_personal (descripcion_corta, descripcion_larga)
-SELECT v.corta, v.larga
-FROM (VALUES ('VIGILANTE','Vigilante'),('SUPERVISOR','Supervisor')) AS v(corta, larga)
-WHERE NOT EXISTS (SELECT 1 FROM rrhh.tipo_personal t WHERE t.descripcion_corta = v.corta);
+-- 3. Tipos de personal: init-schema.sql los crea con id 1 (GRUPO1) e
+--    id 2 (GRUPO2), y la app agrupa por esos ids. La demo solo los
+--    renombra, y solo si conservan el nombre genérico: no pisa otro.
+--    Desde aquí se los busca por id (1 = VIGILANTE, 2 = SUPERVISOR).
+UPDATE rrhh.tipo_personal t
+   SET descripcion_corta = v.corta, descripcion_larga = v.larga
+  FROM (VALUES (1,'GRUPO1','VIGILANTE','Vigilante'),
+               (2,'GRUPO2','SUPERVISOR','Supervisor')) AS v(id, generico, corta, larga)
+ WHERE t.id_tipo_personal = v.id
+   AND t.descripcion_corta = v.generico
+   AND NOT EXISTS (SELECT 1 FROM rrhh.tipo_personal x WHERE x.descripcion_corta = v.corta);
 
 -- 4. Niveles
 INSERT INTO rrhh.nivel (id_tipo_personal, descripcion_corta, descripcion_larga, orden)
 SELECT t.id_tipo_personal, v.corta, v.larga, v.orden
-FROM (VALUES ('VIGILANTE','TS','Técnico en Seguridad',1),
-             ('SUPERVISOR','ING','Ingeniero en Seguridad',1)) AS v(tipo, corta, larga, orden)
-JOIN rrhh.tipo_personal t ON t.descripcion_corta = v.tipo
+FROM (VALUES (1,'TS','Técnico en Seguridad',1),
+             (2,'ING','Ingeniero en Seguridad',1)) AS v(tipo, corta, larga, orden)
+JOIN rrhh.tipo_personal t ON t.id_tipo_personal = v.tipo
 WHERE NOT EXISTS (SELECT 1 FROM rrhh.nivel n
                   WHERE n.id_tipo_personal = t.id_tipo_personal AND n.descripcion_corta = v.corta);
 
@@ -64,7 +74,7 @@ WHERE NOT EXISTS (SELECT 1 FROM rrhh.nivel n
 INSERT INTO rrhh.especialidad (id_tipo_personal, descripcion_corta, descripcion_larga)
 SELECT t.id_tipo_personal, 'Sec', 'Seguridad'
 FROM rrhh.tipo_personal t
-WHERE t.descripcion_corta IN ('VIGILANTE','SUPERVISOR')
+WHERE t.id_tipo_personal IN (1, 2)
   AND NOT EXISTS (SELECT 1 FROM rrhh.especialidad e
                   WHERE e.id_tipo_personal = t.id_tipo_personal AND e.descripcion_corta = 'Sec');
 
@@ -99,22 +109,15 @@ FROM (VALUES
     ('300000019', '00000019', 'Cárdenas', 'Chávez', 'Carlos Enrique', 'VIGILANTE', 'Dpto2', 7, 'Vigilante'),
     ('300000020', '00000020', 'Cruz', 'Cárdenas', 'Ricardo André', 'VIGILANTE', 'Dpto3', 2, 'Vigilante')
 ) AS v(codigo, dni, ap_pat, ap_mat, nombres, tipo, dpto, antiguedad, cargo)
-JOIN rrhh.tipo_personal t ON t.descripcion_corta = v.tipo
+JOIN rrhh.tipo_personal t ON t.id_tipo_personal = CASE v.tipo WHEN 'VIGILANTE' THEN 1 WHEN 'SUPERVISOR' THEN 2 END
 JOIN rrhh.nivel n ON n.id_tipo_personal = t.id_tipo_personal
                  AND n.descripcion_corta = CASE v.tipo WHEN 'VIGILANTE' THEN 'TS' ELSE 'ING' END
 JOIN rrhh.especialidad e ON e.id_tipo_personal = t.id_tipo_personal AND e.descripcion_corta = 'Sec'
 JOIN rrhh.departamento d ON d.descripcion_corta = v.dpto
 WHERE NOT EXISTS (SELECT 1 FROM rrhh.personal p WHERE p.codigo = v.codigo);
 
--- 7. Roles y sistema
-INSERT INTO iam.rol (codigo, descripcion)
-SELECT v.codigo, v.descripcion
-FROM (VALUES ('ADMIN_SYS','Administrador del Sistema'),('ADMIN_APP','Administrador de la Aplicación'),('ADMIN_DPTO','Administrador de Departamento')) AS v(codigo, descripcion)
-WHERE NOT EXISTS (SELECT 1 FROM iam.rol r WHERE r.codigo = v.codigo);
-
-INSERT INTO iam.sistema (codigo, descripcion_corta, descripcion_larga, url)
-SELECT 'ASISTENCIA', 'Asistencia', 'Sistema de Registro de Asistencia', '/asistencia'
-WHERE NOT EXISTS (SELECT 1 FROM iam.sistema WHERE codigo = 'ASISTENCIA');
+-- 7. Roles (ADMIN_SYS, ADMIN_APP, ADMIN_DPTO) y sistema ASISTENCIA:
+--    los crea init-schema.sql.
 
 -- 8. Usuarios (codigo = personal.codigo; lo exige el trigger).
 --    SOLO DEMO: hash BCrypt de la contraseña de demostración "Peru123".
@@ -138,41 +141,25 @@ JOIN iam.sistema s ON s.codigo = 'ASISTENCIA'
 WHERE NOT EXISTS (SELECT 1 FROM iam.registro_sistema x
                   WHERE x.id_usuario = u.id_usuario AND x.id_rol = r.id_rol AND x.id_sistema = s.id_sistema);
 
--- 10. Ocurrencias de asistencia.
---     IMPORTANTE: la app asume que "Asistió" es el id_ocurrencia = 1 y
---     el código 'ASI' (valor por defecto al registrar; solo ASI tiene
---     almuerzo = true). Por eso se inserta PRIMERO, y el bloque final
---     aborta todo (ROLLBACK) si no quedó con id 1.
+-- 10. Ocurrencias de asistencia: ASI (Asistió) y PER (Permiso) las crea
+--     init-schema.sql. La demo agrega HOS (Hospitalizado).
 --     tipo: DISPONIBLE (cuenta como disponible) / DESCUENTO (se descuenta).
 INSERT INTO asistencia.ocurrencia (codigo, descripcion, tipo, color, orden, enabled, almuerzo)
-SELECT 'ASI', 'Asistió', 'DISPONIBLE', '#28a745', 1, true, true
-WHERE NOT EXISTS (SELECT 1 FROM asistencia.ocurrencia WHERE codigo = 'ASI');
+SELECT 'HOS', 'Hospitalizado', 'DESCUENTO', '#dc3545', 3, true, false
+WHERE NOT EXISTS (SELECT 1 FROM asistencia.ocurrencia WHERE codigo = 'HOS');
 
-INSERT INTO asistencia.ocurrencia (codigo, descripcion, tipo, color, orden, enabled, almuerzo)
-SELECT v.codigo, v.descripcion, 'DESCUENTO', v.color, v.orden, true, false
-FROM (VALUES ('PER','Permiso','#ffc107',2),
-             ('HOS','Hospitalizado','#dc3545',3)) AS v(codigo, descripcion, color, orden)
-WHERE NOT EXISTS (SELECT 1 FROM asistencia.ocurrencia o WHERE o.codigo = v.codigo);
-
-DO $$
-BEGIN
-    IF (SELECT id_ocurrencia FROM asistencia.ocurrencia WHERE codigo = 'ASI') <> 1 THEN
-        RAISE EXCEPTION 'La ocurrencia ASI (Asistió) debe tener id_ocurrencia = 1 (la app lo asume). Usa una base de datos nueva.';
-    END IF;
-END $$;
-
--- 11. Etiquetas de pantalla (core.etiqueta). La app lee estas 5 claves;
---     sin ellas los títulos y columnas salen vacíos. La app las carga en
---     memoria al arrancar: reinícela después de correr este script.
---     grupo1 = tipo_personal id 1 (VIGILANTE), grupo2 = id 2 (SUPERVISOR):
---     la app agrupa por id, por eso VIGILANTE se inserta primero.
-INSERT INTO core.etiqueta (clave, valor_defecto, valor_personalizado, descripcion)
-VALUES
-    ('rrhh.personal.nivel',        'Nivel',        'Nivel',        'Nivel del personal'),
-    ('rrhh.personal.grupo1',       'Grupo 1',      'Vigilantes',   'Grupo 1 de personal'),
-    ('rrhh.personal.grupo2',       'Grupo 2',      'Supervisores', 'Grupo 2 de personal'),
-    ('rrhh.personal.departamento', 'Departamento', 'Departamento', 'Departamento del personal'),
-    ('rrhh.personal.especialidad', 'Especialidad', 'Especialidad', 'Especialidad del personal')
-ON CONFLICT (clave) DO NOTHING;
+-- 11. Etiquetas de pantalla: init-schema.sql crea las 5 claves con valores
+--     genéricos (Grupo 1, Grupo 2...) y sin valor personalizado. Un INSERT
+--     ... ON CONFLICT DO NOTHING ya no serviría (las claves existen), así
+--     que la demo las personaliza con UPDATE, y solo si nadie les puso ya
+--     un valor propio. grupo1 = tipo 1 (VIGILANTE), grupo2 = tipo 2
+--     (SUPERVISOR). La app carga las etiquetas en memoria al arrancar:
+--     reiníciela después de correr este script.
+UPDATE core.etiqueta e
+   SET valor_personalizado = v.valor, updated_at = now(), updated_by = '300000001'
+  FROM (VALUES ('rrhh.personal.grupo1','Vigilantes'),
+               ('rrhh.personal.grupo2','Supervisores')) AS v(clave, valor)
+ WHERE e.clave = v.clave
+   AND (e.valor_personalizado IS NULL OR btrim(e.valor_personalizado) = '');
 
 COMMIT;
