@@ -1,18 +1,20 @@
 package lat.jbluesoft.erpadmin.iam.controller;
 
+import lat.jbluesoft.erpadmin.core.security.AccesoFueraDeSucursalException;
+import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
+import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
 import lat.jbluesoft.erpadmin.core.util.MensajesError;
+import lat.jbluesoft.erpadmin.iam.model.RegistroSistema;
 import lat.jbluesoft.erpadmin.iam.model.Rol;
 import lat.jbluesoft.erpadmin.iam.model.Usuario;
 import lat.jbluesoft.erpadmin.iam.repository.RolRepository;
 import lat.jbluesoft.erpadmin.iam.service.CredencialTemporal;
 import lat.jbluesoft.erpadmin.iam.service.UsuarioService;
-import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
 import lat.jbluesoft.erpadmin.rrhh.model.Personal;
-import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
-import lat.jbluesoft.erpadmin.rrhh.service.DepartamentoService;
 import lat.jbluesoft.erpadmin.rrhh.service.PersonalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -24,20 +26,50 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import static lat.jbluesoft.erpadmin.core.security.AlcanceSucursal.ROL_APP;
+import static lat.jbluesoft.erpadmin.core.security.AlcanceSucursal.ROL_DPTO;
+import static lat.jbluesoft.erpadmin.core.security.AlcanceSucursal.ROL_SYS;
+
+/**
+ * Gestión de usuarios de ERP Admin.
+ *
+ * Alcance (todos los roles, incluido ADMIN_SYS): solo usuarios y personal de
+ * la sucursal de quien actúa, comprobado con {@link AlcanceSucursal}.
+ *
+ * Roles:
+ * - ADMIN_SYS gestiona ADMIN_SYS, ADMIN_APP y ADMIN_DPTO.
+ * - ADMIN_APP gestiona solo ADMIN_DPTO.
+ * - ADMIN_DPTO no gestiona usuarios.
+ *
+ * Todo rechazo (sucursal ajena, rol no gestionable, id o rol inexistente)
+ * lanza {@link AccesoFueraDeSucursalException}: la misma respuesta 403
+ * genérica, sin revelar si el recurso existe. Ningún catch de este
+ * controlador la captura.
+ *
+ * Única excepción, en POST /crear: si el código no existe, es de otra
+ * sucursal o no puede tener usuario, se vuelve al formulario con el mismo
+ * mensaje ({@link #CODIGO_NO_DISPONIBLE}) en los tres casos. El rol se
+ * comprueba antes, así que un rol no permitido sigue dando 403.
+ */
 @Slf4j
 @Controller
 @RequestMapping("/asistencia/usuarios")
 @RequiredArgsConstructor
 public class UsuarioController {
 
+    static final String CODIGO_NO_DISPONIBLE = "Ese código no está disponible para crear usuario.";
+
     private final UsuarioService  usuarioService;
     private final RolRepository   rolRepository;
     private final PersonalService personalService;
-    private final DepartamentoService departamentoService;
+    private final AlcanceSucursal alcanceSucursal;
 
     // =============================================
     // LISTAR
@@ -47,23 +79,22 @@ public class UsuarioController {
     public String listar(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
         log.info("Listando usuarios");
 
-        List<Usuario> usuarios = usuarioService.listarTodos();
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
 
-        if (!userDetails.hasRole("ADMIN_SYS")) {
-            usuarios = usuarios.stream()
-                    .filter(u -> s1PuedeGestionarUsuario(userDetails, u))
-                    .toList();
-        }
-
-        // Cargar rol de cada usuario en un Map<idUsuario, codigoRol>
+        // Solo los de su sucursal y con un rol que puede gestionar.
+        // Rol de cada usuario en un Map<idUsuario, codigoRol>
+        List<Usuario> usuarios = new ArrayList<>();
         Map<Integer, String> rolesMap = new HashMap<>();
-        for (Usuario u : usuarios) {
-            List<lat.jbluesoft.erpadmin.iam.model.RegistroSistema> registros =
-                    usuarioService.obtenerRegistros(u.getIdUsuario());
-            if (!registros.isEmpty()) {
-                rolesMap.put(u.getIdUsuario(),
-                        registros.get(0).getRol().getCodigo());
+        for (Usuario u : usuarioService.listarTodos()) {
+            if (!alcanceSucursal.puedeUsuario(userDetails, u)) {
+                continue;
             }
+            List<String> roles = rolesDe(u);
+            if (!esGestionable(ctx, roles)) {
+                continue;
+            }
+            usuarios.add(u);
+            rolesMap.put(u.getIdUsuario(), roles.get(0));
         }
 
         model.addAttribute("usuarios",    usuarios);
@@ -80,15 +111,9 @@ public class UsuarioController {
     @GetMapping("/crear")
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP')")
     public String mostrarCrear(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
-        List<Rol> roles = rolRepository.findAll();
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
 
-        if (!userDetails.hasRole("ADMIN_SYS")) {
-            roles = roles.stream()
-                    .filter(r -> "ADMIN_DPTO".equals(r.getCodigo()))
-                    .toList();
-        }
-
-        model.addAttribute("roles",       roles);
+        model.addAttribute("roles",       rolesAsignables(ctx));
         model.addAttribute("pageTitle",   "Crear Usuario");
         model.addAttribute("headerTitle", "Crear Usuario");
         return "usuarios/crear";
@@ -105,24 +130,14 @@ public class UsuarioController {
                         HttpServletResponse response,
                         RedirectAttributes redirectAttributes) {
 
-        if (!userDetails.hasRole("ADMIN_SYS")) {
-            Rol rolSolicitado = rolRepository.findById(idRol).orElse(null);
-            if (rolSolicitado == null || !"ADMIN_DPTO".equals(rolSolicitado.getCodigo())) {
-                redirectAttributes.addFlashAttribute("error",
-                        "Como Admin App, solo puedes crear usuarios con rol ADMIN_DPTO.");
-                return "redirect:/asistencia/usuarios/crear";
-            }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        exigirRolAsignable(ctx, idRol);
 
-            Personal personalObjetivo = personalService.buscarPorCodigo(codigo.trim()).orElse(null);
-            if (personalObjetivo == null
-                    || personalObjetivo.getDepartamento() == null
-                    || personalObjetivo.getDepartamento().getEmpresa() == null
-                    || !personalObjetivo.getDepartamento().getEmpresa().getIdEmpresa()
-                            .equals(resolverIdEmpresaDeActor(userDetails))) {
-                redirectAttributes.addFlashAttribute("error",
-                        "Ese código no pertenece a personal de tu empresa.");
-                return "redirect:/asistencia/usuarios/crear";
-            }
+        // Código inexistente, de otra sucursal o que no puede tener usuario:
+        // la misma respuesta en los tres casos, sin decir cuál fue.
+        if (!personalDisponibleParaUsuario(userDetails, codigo.trim())) {
+            redirectAttributes.addFlashAttribute("error", CODIGO_NO_DISPONIBLE);
+            return "redirect:/asistencia/usuarios/crear";
         }
 
         try {
@@ -131,6 +146,8 @@ public class UsuarioController {
             return mostrarPasswordTemporal(credencial,
                     "Usuario creado correctamente.", model, response);
 
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/asistencia/usuarios/crear";
@@ -150,29 +167,14 @@ public class UsuarioController {
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP')")
     public String mostrarEditar(@PathVariable Integer id,
                                 @AuthenticationPrincipal CustomUserDetails userDetails,
-                                Model model,
-                                RedirectAttributes redirectAttributes) {
+                                Model model) {
 
-        Usuario usuario = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuario)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
-
-        List<Rol> roles = rolRepository.findAll();
-
-        if (!userDetails.hasRole("ADMIN_SYS")) {
-            roles = roles.stream()
-                    .filter(r -> "ADMIN_DPTO".equals(r.getCodigo()))
-                    .toList();
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        Usuario usuario = usuarioGestionable(userDetails, ctx, id);
 
         model.addAttribute("usuario",     usuario);
         model.addAttribute("registros",   usuarioService.obtenerRegistros(id));
-        model.addAttribute("roles",       roles);
+        model.addAttribute("roles",       rolesAsignables(ctx));
         model.addAttribute("pageTitle",   "Editar Usuario");
         model.addAttribute("headerTitle", "Editar Usuario");
         return "usuarios/editar";
@@ -184,14 +186,8 @@ public class UsuarioController {
                                   @RequestParam(required = false) String email,
                                   @AuthenticationPrincipal CustomUserDetails userDetails,
                                   RedirectAttributes redirectAttributes) {
-        Usuario usuario = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuario)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        usuarioGestionable(userDetails, ctx, id);
 
         try {
             usuarioService.actualizarEmail(id, email);
@@ -209,23 +205,9 @@ public class UsuarioController {
                              @RequestParam Integer idRol,
                              @AuthenticationPrincipal CustomUserDetails userDetails,
                              RedirectAttributes redirectAttributes) {
-        Usuario usuario = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuario)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
-
-        if (!userDetails.hasRole("ADMIN_SYS")) {
-            Rol rolNuevo = rolRepository.findById(idRol).orElse(null);
-            if (rolNuevo == null || !"ADMIN_DPTO".equals(rolNuevo.getCodigo())) {
-                redirectAttributes.addFlashAttribute("error",
-                        "Como Admin App, solo puedes asignar el rol ADMIN_DPTO.");
-                return "redirect:/asistencia/usuarios/editar/" + id;
-            }
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        usuarioGestionable(userDetails, ctx, id);
+        exigirRolAsignable(ctx, idRol);
 
         try {
             usuarioService.cambiarRol(id, idRol, userDetails.getUsername());
@@ -238,24 +220,17 @@ public class UsuarioController {
     }
 
     // =============================================
-    // RESET PASSWORD (ADMIN_SYS)
+    // RESET PASSWORD
     // =============================================
 
     @GetMapping("/resetear-password/{id}")
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP')")
     public String mostrarResetPassword(@PathVariable Integer id,
                                        @AuthenticationPrincipal CustomUserDetails userDetails,
-                                       Model model,
-                                       RedirectAttributes redirectAttributes) {
+                                       Model model) {
 
-        Usuario usuario = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuario)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        Usuario usuario = usuarioGestionable(userDetails, ctx, id);
 
         model.addAttribute("usuario",     usuario);
         model.addAttribute("pageTitle",   "Resetear Contraseña");
@@ -271,14 +246,8 @@ public class UsuarioController {
                                    HttpServletResponse response,
                                    RedirectAttributes redirectAttributes) {
 
-        Usuario usuario = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuario)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        usuarioGestionable(userDetails, ctx, id);
 
         try {
             CredencialTemporal credencial = usuarioService.resetearPassword(id);
@@ -286,6 +255,8 @@ public class UsuarioController {
                     "Contraseña reiniciada correctamente. La anterior ya no sirve.",
                     model, response);
 
+        } catch (AccessDeniedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error al resetear password del usuario ID {}: {}", id, e.getMessage(), e);
             redirectAttributes.addFlashAttribute("error",
@@ -353,14 +324,8 @@ public class UsuarioController {
     public String deshabilitar(@PathVariable Integer id,
                                @AuthenticationPrincipal CustomUserDetails userDetails,
                                RedirectAttributes redirectAttributes) {
-        Usuario usuarioObjetivo = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuarioObjetivo)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        usuarioGestionable(userDetails, ctx, id);
 
         try {
             usuarioService.deshabilitar(
@@ -378,14 +343,8 @@ public class UsuarioController {
     public String reactivar(@PathVariable Integer id,
                             @AuthenticationPrincipal CustomUserDetails userDetails,
                             RedirectAttributes redirectAttributes) {
-        Usuario usuarioObjetivo = usuarioService.buscarPorId(id)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-        if (!userDetails.hasRole("ADMIN_SYS") && !s1PuedeGestionarUsuario(userDetails, usuarioObjetivo)) {
-            redirectAttributes.addFlashAttribute("error",
-                    "No tienes permiso para gestionar este usuario.");
-            return "redirect:/asistencia/usuarios";
-        }
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+        usuarioGestionable(userDetails, ctx, id);
 
         try {
             usuarioService.reactivar(id);
@@ -424,48 +383,92 @@ public class UsuarioController {
     }
 
     // =============================================
-    // SEGURIDAD: ALCANCE DE ADMIN_APP
+    // SEGURIDAD: SUCURSAL (AlcanceSucursal) Y ROLES
     // =============================================
 
-    /**
-     * Resuelve el id de unidad del usuario que está actuando (vía su propia
-     * departamento). Lanza excepción si algo no cuadra (no debería pasar nunca
-     * en la práctica, ya que todo usuario autenticado tiene departamento válido).
-     */
-    private Integer resolverIdEmpresaDeActor(CustomUserDetails userDetails) {
-        Departamento departamentoActor = departamentoService.buscarPorId(userDetails.getIdDepartamento())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Departamento del usuario autenticado no encontrado."));
-        return departamentoActor.getEmpresa().getIdEmpresa();
+    /** Roles que cada nivel puede crear, asignar y gestionar. */
+    private static Set<String> rolesGestionables(AlcanceSucursal.Contexto ctx) {
+        return switch (ctx.nivel()) {
+            case SYS  -> Set.of(ROL_SYS, ROL_APP, ROL_DPTO);
+            case APP  -> Set.of(ROL_DPTO);
+            case DPTO -> Set.of();
+        };
     }
 
     /**
-     * Verifica si un ADMIN_APP tiene permiso para gestionar al usuario objetivo:
-     * debe tener rol ADMIN_DPTO Y pertenecer a la misma unidad del ADMIN_APP.
-     * ADMIN_SYS no pasa por aquí (siempre true para ellos, ver los usos).
+     * Contexto de quien actúa; rechaza si su sucursal no se puede determinar
+     * o si su rol no gestiona usuarios (ADMIN_DPTO).
      */
-    private boolean s1PuedeGestionarUsuario(CustomUserDetails userDetails, Usuario usuarioObjetivo) {
-        List<lat.jbluesoft.erpadmin.iam.model.RegistroSistema> registros =
-                usuarioService.obtenerRegistros(usuarioObjetivo.getIdUsuario());
-
-        if (registros.isEmpty()) {
-            return false;
+    private AlcanceSucursal.Contexto contextoGestor(CustomUserDetails userDetails) {
+        AlcanceSucursal.Contexto ctx = alcanceSucursal.contexto(userDetails);
+        if (rolesGestionables(ctx).isEmpty()) {
+            throw rechazo("rol sin gestión de usuarios");
         }
+        return ctx;
+    }
 
-        String rolObjetivo = registros.get(0).getRol().getCodigo();
-        if (!"ADMIN_DPTO".equals(rolObjetivo)) {
-            return false;
+    /**
+     * Usuario objetivo, si existe, es de la sucursal de quien actúa y todos
+     * sus roles son gestionables por él. Si no, el mismo rechazo en los tres
+     * casos.
+     */
+    private Usuario usuarioGestionable(CustomUserDetails userDetails,
+                                       AlcanceSucursal.Contexto ctx, Integer id) {
+        Usuario usuario = usuarioService.buscarPorId(id)
+                .orElseThrow(() -> rechazo("usuario inexistente"));
+        alcanceSucursal.exigirUsuario(userDetails, usuario);
+        if (!esGestionable(ctx, rolesDe(usuario))) {
+            throw rechazo("rol del usuario no gestionable");
         }
+        return usuario;
+    }
 
-        if (usuarioObjetivo.getPersonal() == null
-                || usuarioObjetivo.getPersonal().getDepartamento() == null
-                || usuarioObjetivo.getPersonal().getDepartamento().getEmpresa() == null) {
-            return false;
+    /**
+     * Personal al que se le crea usuario: debe existir, ser de la sucursal de
+     * quien actúa y poder tener usuario (habilitado, no SIN_EMPRESA).
+     * Devuelve false en los tres casos sin distinguirlos.
+     */
+    private boolean personalDisponibleParaUsuario(CustomUserDetails userDetails, String codigo) {
+        Personal personal = personalService.buscarPorCodigo(codigo).orElse(null);
+        boolean disponible = personal != null
+                && alcanceSucursal.puedePersonal(userDetails, personal)
+                && alcanceSucursal.puedeTenerUsuario(personal);
+        if (!disponible) {
+            log.warn("Creación de usuario rechazada: código no disponible");
         }
+        return disponible;
+    }
 
-        Integer idEmpresaObjetivo = usuarioObjetivo.getPersonal().getDepartamento().getEmpresa().getIdEmpresa();
-        Integer idEmpresaActor = resolverIdEmpresaDeActor(userDetails);
+    /** El rol solicitado debe existir y ser gestionable por quien actúa. */
+    private void exigirRolAsignable(AlcanceSucursal.Contexto ctx, Integer idRol) {
+        Rol rol = idRol == null ? null : rolRepository.findById(idRol).orElse(null);
+        if (rol == null || !rolesGestionables(ctx).contains(rol.getCodigo())) {
+            throw rechazo("rol no asignable");
+        }
+    }
 
-        return idEmpresaObjetivo.equals(idEmpresaActor);
+    private List<Rol> rolesAsignables(AlcanceSucursal.Contexto ctx) {
+        Set<String> gestionables = rolesGestionables(ctx);
+        return rolRepository.findAll().stream()
+                .filter(r -> gestionables.contains(r.getCodigo()))
+                .toList();
+    }
+
+    private List<String> rolesDe(Usuario usuario) {
+        return usuarioService.obtenerRegistros(usuario.getIdUsuario()).stream()
+                .map(RegistroSistema::getRol)
+                .map(Rol::getCodigo)
+                .toList();
+    }
+
+    /** Un usuario sin rol, o con algún rol fuera de lo gestionable, no lo es. */
+    private static boolean esGestionable(AlcanceSucursal.Contexto ctx, Collection<String> roles) {
+        return !roles.isEmpty() && rolesGestionables(ctx).containsAll(roles);
+    }
+
+    /** Registra el motivo (sin datos del recurso) y devuelve el rechazo genérico. */
+    private static AccesoFueraDeSucursalException rechazo(String motivo) {
+        log.warn("Gestión de usuarios rechazada: {}", motivo);
+        return new AccesoFueraDeSucursalException();
     }
 }

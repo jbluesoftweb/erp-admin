@@ -1,6 +1,7 @@
 package lat.jbluesoft.erpadmin.iam.controller;
 
 import lat.jbluesoft.erpadmin.core.config.SecurityConfig;
+import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
 import lat.jbluesoft.erpadmin.core.controller.AuthController;
 import lat.jbluesoft.erpadmin.core.controller.HomeController;
 import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
@@ -50,7 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * → la sesión se cierra → login con la clave nueva → acceso normal.
  */
 @WebMvcTest({UsuarioController.class, HomeController.class, AuthController.class})
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, AlcanceSucursal.class})
 class CambioPasswordFlujoTest {
 
     private static final String CODIGO = "300000003";
