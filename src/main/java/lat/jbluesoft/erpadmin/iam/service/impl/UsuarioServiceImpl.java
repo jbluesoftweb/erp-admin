@@ -21,7 +21,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -58,6 +61,14 @@ public class UsuarioServiceImpl implements UsuarioService {
     public Optional<Usuario> buscarPorCodigo(String codigo) {
         log.debug("Buscando usuario con código: {}", codigo);
         return usuarioRepository.findByCodigo(codigo);
+    }
+
+    @Override
+    public Set<String> codigosConUsuario() {
+        return usuarioRepository.findAllCodigos().stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

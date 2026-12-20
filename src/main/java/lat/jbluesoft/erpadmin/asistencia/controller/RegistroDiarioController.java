@@ -23,7 +23,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -486,7 +485,6 @@ public class RegistroDiarioController {
      */
     @GetMapping("/consolidado")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String mostrarConsolidado(@AuthenticationPrincipal CustomUserDetails userDetails,
                                      @RequestParam(required = false) LocalDate fecha,
                                      Model model) {
@@ -526,7 +524,6 @@ public class RegistroDiarioController {
      */
     @GetMapping("/consolidado/departamento/{idDepartamento}/vista")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String verRegistroDepartamentoVertical(@AuthenticationPrincipal CustomUserDetails userDetails,
                                             @PathVariable Integer idDepartamento,
                                             @RequestParam LocalDate fecha,
@@ -554,7 +551,6 @@ public class RegistroDiarioController {
      */
     @GetMapping("/consolidado/imprimir")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String imprimirConsolidado(@AuthenticationPrincipal CustomUserDetails userDetails,
                                       @RequestParam LocalDate fecha,
                                       Model model) {
@@ -586,7 +582,6 @@ public class RegistroDiarioController {
      */
     @GetMapping("/consolidado/pdf")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public void descargarConsolidadoPdf(@AuthenticationPrincipal CustomUserDetails userDetails,
                                          @RequestParam LocalDate fecha,
                                          HttpServletResponse response) throws IOException {
@@ -631,10 +626,14 @@ public class RegistroDiarioController {
      * - ADMIN_DPTO (sin ADMIN_SYS): solo el de su propio departamento, que
      *   sale del contexto (el idDepartamento de la petición se ignora), y
      *   solo si es un registro adelantado (fecha posterior a hoy).
+     *
+     * Sin @Transactional (como el resto de este controlador): cada llamada al
+     * servicio usa la suya. Si el controlador abriera una, un rechazo del
+     * servicio atrapado abajo la dejaría marcada para rollback y confirmarla
+     * daría UnexpectedRollbackException en vez del mensaje.
      */
     @PostMapping("/eliminar-ultimo")
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_DPTO')")
-    @Transactional
     public String eliminarUltimoRegistro(@RequestParam Integer idDepartamento,
                                       @AuthenticationPrincipal CustomUserDetails userDetails,
                                       RedirectAttributes redirectAttributes) {
@@ -707,7 +706,6 @@ public class RegistroDiarioController {
      */
     @GetMapping("/admin")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String vistaAdmin(@AuthenticationPrincipal CustomUserDetails userDetails,
                              @RequestParam(required = false) Integer idDepartamento,
                              @RequestParam(required = false) LocalDate fecha,

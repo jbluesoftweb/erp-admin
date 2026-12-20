@@ -91,4 +91,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
      */
     Optional<Usuario> findByPersonal_IdPersonal(Integer idPersonal);
 
+    /**
+     * Códigos de todos los usuarios (habilitados o no). Solo el código: lo usa
+     * el buscador de Crear Usuario para descartar a quien ya tiene usuario.
+     */
+    @Query("SELECT u.codigo FROM Usuario u")
+    List<String> findAllCodigos();
+
 }

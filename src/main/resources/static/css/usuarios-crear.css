@@ -7,3 +7,75 @@
 
 /* El aviso de la contraseña inicial va dentro del formulario */
 .page-card form .alert-custom { margin-bottom: 0; }
+
+/* --------------------------------------------------------------------------
+   Buscador de personal (usuarios-crear.js)
+   -------------------------------------------------------------------------- */
+
+/* .form-row fija display: grid; el atributo hidden debe seguir ocultando */
+.page-card [hidden] { display: none !important; }
+
+.buscador-campo { position: relative; }
+.buscador-campo input { width: 100%; }
+
+.buscador-resultados {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 320px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px 0;
+    list-style: none;
+    background: var(--jb-surface);
+    border: 1px solid var(--jb-line-strong);
+    border-radius: var(--jb-radius-sm);
+    box-shadow: var(--jb-shadow-pop);
+}
+
+.buscador-opcion {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.buscador-opcion:hover,
+.buscador-opcion.activa {
+    background: var(--jb-primary-tint);
+}
+
+.buscador-opcion.activa { box-shadow: inset 3px 0 0 var(--jb-primary-h); }
+
+.buscador-nombre {
+    font-size: 14px;
+    color: var(--jb-ink);
+}
+
+.buscador-detalle {
+    font-size: 12px;
+    color: var(--jb-ink-2);
+}
+
+.buscador-estado {
+    font-size: 12px;
+    color: var(--jb-ink-2);
+    min-height: 1em;
+}
+
+.buscador-estado:empty { display: none; }
+
+.persona-elegida {
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: var(--jb-ink);
+    background: var(--jb-primary-tint);
+    border-left: 3px solid var(--jb-primary-h);
+    border-radius: var(--jb-radius-sm);
+}
+
+.persona-elegida-etiqueta { color: var(--jb-ink-2); }

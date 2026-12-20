@@ -5,6 +5,7 @@ import lat.jbluesoft.erpadmin.iam.model.Usuario;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * UsuarioService
@@ -27,6 +28,12 @@ public interface UsuarioService {
      * Buscar usuario por código.
      */
     Optional<Usuario> buscarPorCodigo(String codigo);
+
+    /**
+     * Códigos (sin espacios al final) de todos los usuarios, habilitados o
+     * no: quien aparece aquí ya tiene usuario.
+     */
+    Set<String> codigosConUsuario();
 
     /**
      * Crear nuevo usuario.

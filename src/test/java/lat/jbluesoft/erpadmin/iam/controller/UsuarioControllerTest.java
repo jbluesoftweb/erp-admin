@@ -69,6 +69,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -549,6 +550,221 @@ class UsuarioControllerTest {
     }
 
     // =============================================
+    // Buscador de personal (GET /crear/buscar)
+    // =============================================
+
+    private static final String BUSCAR = BASE + "/crear/buscar";
+
+    /** Personal de NORTE que devuelve la consulta por empresa, más casos que el filtro debe descartar. */
+    private void personalDeNorteParaBuscar() {
+        Personal libre = conNombre(personal(101, "300000101", N2, true), "Peña", "Quispe", "José Luis");
+        Personal conUsuario = conNombre(personal(102, "300000102", N1, true), "Peña", "Rojas", "Ana");
+        Personal deshabilitado = conNombre(personal(103, "300000103", N2, false), "Peña", "Soto", "Carlos");
+        Personal sinEmpresa = conNombre(personal(104, "500000104", X, true), "Peña", "Torres", "Luz");
+        Personal deOtraSucursal = conNombre(personal(105, "400000105", S1, true), "Peña", "Vargas", "Rosa");
+        Personal otroNombre = conNombre(personal(106, "300000106", N1, true), "Huamán", "Lima", "Pedro");
+
+        // Aunque la consulta por empresa devolviera de más, el servidor filtra igual.
+        when(personalService.listarPorEmpresaOrdenadoAntiguedad(NORTE.getIdEmpresa())).thenReturn(List.of(
+                libre, conUsuario, deshabilitado, sinEmpresa, deOtraSucursal, otroNombre));
+        when(personalService.listarPorEmpresaOrdenadoAntiguedad(SUR.getIdEmpresa())).thenReturn(List.of(
+                conNombre(personal(107, "400000107", S1, true), "Peña", "Zapata", "Iris")));
+        when(usuarioService.codigosConUsuario()).thenReturn(java.util.Set.of("300000102"));
+    }
+
+    private MockHttpServletRequestBuilder buscar(CustomUserDetails actor, String q) {
+        return get(BUSCAR).param("q", q).with(user(actor)).accept(MediaType.APPLICATION_JSON);
+    }
+
+    @ParameterizedTest(name = "{0} busca y solo ve personal disponible de su sucursal")
+    @ValueSource(strings = {"ADMIN_SYS", "ADMIN_APP"})
+    void buscar_soloPersonalDisponibleDeSuSucursal(String rol) throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor(rol, N1), "peña"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].codigo").value("300000101"))
+                .andExpect(jsonPath("$[0].nombreCompleto").value("Peña Quispe José Luis"))
+                .andExpect(jsonPath("$[0].nivelEspecialidad").value("NIV ESP"))
+                .andExpect(jsonPath("$[0].departamento").value("N2"))
+                // ya tiene usuario, deshabilitado, SIN_EMPRESA y otra sucursal
+                .andExpect(content().string(not(containsString("300000102"))))
+                .andExpect(content().string(not(containsString("300000103"))))
+                .andExpect(content().string(not(containsString("500000104"))))
+                .andExpect(content().string(not(containsString("400000105"))))
+                .andExpect(content().string(not(containsString("400000107"))));
+
+        verify(personalService).listarPorEmpresaOrdenadoAntiguedad(NORTE.getIdEmpresa());
+        verify(personalService, never()).listarPorEmpresaOrdenadoAntiguedad(SUR.getIdEmpresa());
+    }
+
+    @Test
+    void buscar_desdeOtraSucursal_noVePersonalDeNorte() throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", S1), "peña"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].codigo").value("400000107"))
+                .andExpect(content().string(not(containsString("300000101"))));
+    }
+
+    @ParameterizedTest(name = "\"{0}\" encuentra a Peña Quispe José Luis")
+    @ValueSource(strings = {"pena", "PEÑA", "Peña", "jose", "JOSÉ", "quispe pena", "luis peña", "300000101", "00101"})
+    void buscar_sinDistinguirMayusculasNiTildes(String q) throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", N1), q))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].codigo").value("300000101"));
+    }
+
+    @Test
+    void buscar_conTildeEnLaConsulta_encuentraNombreSinTilde() throws Exception {
+        personalDeNorteParaBuscar();
+
+        // "Huamán" guardado con tilde; "huaman" y "HUAMÁN" lo encuentran.
+        for (String q : List.of("huaman", "HUAMÁN")) {
+            mockMvc.perform(buscar(actor("ADMIN_SYS", N1), q))
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].codigo").value("300000106"));
+        }
+    }
+
+    @ParameterizedTest(name = "q=\"{0}\": lista vacía sin consultar")
+    @ValueSource(strings = {"", " ", "p", "  p  ", "ñ"})
+    void buscar_consultaCorta_listaVacia(String q) throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", N1), q))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        verify(personalService, never()).listarPorEmpresaOrdenadoAntiguedad(any());
+    }
+
+    @Test
+    void buscar_sinParametro_listaVacia() throws Exception {
+        mockMvc.perform(get(BUSCAR).with(user(actor("ADMIN_SYS", N1))))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    void buscar_devuelveComoMaximoDiez() throws Exception {
+        List<Personal> muchos = new ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            muchos.add(conNombre(personal(200 + i, "3000002" + String.format("%02d", i), N1, true),
+                    "García", "Mendoza", "Persona " + i));
+        }
+        when(personalService.listarPorEmpresaOrdenadoAntiguedad(NORTE.getIdEmpresa())).thenReturn(muchos);
+
+        mockMvc.perform(buscar(actor("ADMIN_APP", N1), "garcia"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                // conserva el orden de la consulta (antigüedad)
+                .andExpect(jsonPath("$[0].codigo").value("300000200"))
+                .andExpect(jsonPath("$[9].codigo").value("300000209"));
+    }
+
+    @Test
+    void buscar_respuestaSoloConLosCamposNecesarios() throws Exception {
+        personalDeNorteParaBuscar();
+        Personal libre = personalService.listarPorEmpresaOrdenadoAntiguedad(NORTE.getIdEmpresa()).get(0);
+        libre.setDni("44556677");
+        libre.setCargo("Cargo secreto");
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", N1), "quispe"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].*", org.hamcrest.Matchers.hasSize(4)))
+                .andExpect(jsonPath("$[0].codigo").exists())
+                .andExpect(jsonPath("$[0].nombreCompleto").exists())
+                .andExpect(jsonPath("$[0].nivelEspecialidad").exists())
+                .andExpect(jsonPath("$[0].departamento").exists())
+                .andExpect(content().string(not(containsString("44556677"))))
+                .andExpect(content().string(not(containsString("Cargo secreto"))))
+                .andExpect(content().string(not(containsString("dni"))))
+                .andExpect(content().string(not(containsString("email"))))
+                .andExpect(content().string(not(containsString("idPersonal"))))
+                .andExpect(content().string(not(containsString("enabled"))))
+                .andExpect(content().string(not(containsString("Sucursal Norte"))));
+    }
+
+    @Test
+    void buscar_noRegistraLaConsultaNiLosResultados(CapturedOutput salida) throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", N1), "quispe"))
+                .andExpect(jsonPath("$.length()").value(1));
+
+        assertThat(salida.getAll())
+                .doesNotContain("quispe")
+                .doesNotContain("Quispe")
+                .doesNotContain("300000101");
+    }
+
+    @Test
+    void buscar_adminDpto_403() throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_DPTO", N1), "peña"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().string(not(containsString("300000101"))));
+
+        verify(personalService, never()).listarPorEmpresaOrdenadoAntiguedad(any());
+    }
+
+    @Test
+    void buscar_actorEnSinEmpresa_403() throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(buscar(actor("ADMIN_SYS", X), "peña"))
+                .andExpect(status().isForbidden());
+
+        verify(personalService, never()).listarPorEmpresaOrdenadoAntiguedad(any());
+    }
+
+    @Test
+    void buscar_sinSesion_vaAlLogin() throws Exception {
+        personalDeNorteParaBuscar();
+
+        mockMvc.perform(get(BUSCAR).param("q", "peña"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"))
+                .andExpect(content().string(not(containsString("300000101"))));
+
+        verify(personalService, never()).listarPorEmpresaOrdenadoAntiguedad(any());
+    }
+
+    // ---------- Plantilla: el JS del buscador es un archivo externo ----------
+
+    @Test
+    void mostrarCrear_cargaElBuscadorComoArchivoExterno() throws Exception {
+        String html = mockMvc.perform(get(BASE + "/crear").with(user(actor("ADMIN_SYS", N1))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html)
+                .contains("<script src=\"/js/usuarios-crear.js\"></script>")
+                .contains("id=\"buscarPersonal\"")
+                .contains("data-url=\"/asistencia/usuarios/crear/buscar\"")
+                .contains("aria-live=\"polite\"")
+                // el código sigue siendo el campo que se envía
+                .contains("name=\"codigo\"")
+                // la lógica del buscador no está en línea
+                .doesNotContain("fetch(")
+                .doesNotContain("textContent");
+
+        // El buscador no tiene name: no se envía con el formulario
+        assertThat(html).doesNotContainPattern("id=\"buscarPersonal\"[^>]*\\sname=");
+        assertThat(new org.springframework.core.io.ClassPathResource("static/js/usuarios-crear.js").exists()).isTrue();
+    }
+
+    // =============================================
     // Página de error
     // =============================================
 
@@ -777,7 +993,7 @@ class UsuarioControllerTest {
     private void candidato(String codigo, Departamento dpto, boolean habilitado) {
         Personal p = personal(Integer.parseInt(codigo.substring(6)), codigo, dpto, habilitado);
         personal.put(codigo, p);
-        when(personalService.buscarPorCodigo(codigo)).thenReturn(Optional.of(p));
+        when(personalService.buscarPorCodigoConRelaciones(codigo)).thenReturn(Optional.of(p));
     }
 
     private Usuario usuarioNuevo() {
@@ -804,6 +1020,13 @@ class UsuarioControllerTest {
         p.setEspecialidad(especialidad);
         p.setDepartamento(dpto);
         p.setEnabled(habilitado);
+        return p;
+    }
+
+    private static Personal conNombre(Personal p, String apPat, String apMat, String nombres) {
+        p.setApPat(apPat);
+        p.setApMat(apMat);
+        p.setNombres(nombres);
         return p;
     }
 

@@ -254,10 +254,15 @@ public class PersonalController {
      * Guarda nuevo personal en un departamento de la sucursal (ajeno o
      * inexistente: 403). Si el código o el DNI ya existen, se avisa sin
      * revelar a quién pertenecen ni en qué sucursal están.
+     *
+     * Sin @Transactional, como asignar: guardar() tiene la suya. Si el
+     * controlador abriera otra, un rechazo de guardar() (por ejemplo un
+     * código repetido entre la comprobación de arriba y el alta) la dejaría
+     * marcada para rollback y, pese al catch, confirmarla daría
+     * UnexpectedRollbackException en vez del mensaje.
      */
     @PostMapping("/registrar")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
-    @Transactional
     public String guardarPersonal(@RequestParam String codigo,
                                   @RequestParam String dni,
                                   @RequestParam String apPat,

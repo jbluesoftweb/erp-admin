@@ -70,6 +70,12 @@ public class PersonalServiceImpl implements PersonalService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Optional<Personal> buscarPorCodigoConRelaciones(String codigo) {
+        return personalRepository.findByCodigoConRelaciones(codigo);
+    }
+
+    @Override
     public Optional<Personal> buscarPorId(Integer id) {
         log.debug("Buscando personal con ID: {}", id);
         return personalRepository.findById(id);

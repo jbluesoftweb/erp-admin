@@ -27,6 +27,13 @@ public interface PersonalService {
     Optional<Personal> buscarPorCodigo(String codigo);
 
     /**
+     * Personal habilitado por código, con nivel, especialidad y departamento
+     * cargados (el departamento trae su empresa), para usarlo fuera de una
+     * transacción. Un personal deshabilitado no se devuelve.
+     */
+    Optional<Personal> buscarPorCodigoConRelaciones(String codigo);
+
+    /**
      * Buscar personal por ID
      */
     Optional<Personal> buscarPorId(Integer id);

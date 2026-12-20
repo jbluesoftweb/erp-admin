@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,7 +46,6 @@ public class AlmuerzoController {
      */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String mostrarAlmuerzo(@AuthenticationPrincipal CustomUserDetails userDetails,
                                        @RequestParam(required = false) LocalDate fecha,
                                        Model model) {
@@ -93,7 +91,6 @@ public class AlmuerzoController {
      */
     @GetMapping("/imprimir")
     @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
-    @Transactional(readOnly = true)
     public String imprimirAlmuerzo(@AuthenticationPrincipal CustomUserDetails userDetails,
                                         @RequestParam LocalDate fecha,
                                         Model model) {

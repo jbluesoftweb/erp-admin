@@ -45,6 +45,34 @@
                     <div class="form-section-title">
                         <i class="bi bi-person-vcard"></i> Identificación
                     </div>
+                    <!-- Buscador: solo ayuda a rellenar el código; sin nombre, no se envía.
+                         Oculto hasta que usuarios-crear.js lo activa: sin JS queda el código manual. -->
+                    <div class="form-row single" id="filaBuscadorPersonal" hidden>
+                        <div class="form-group buscador-personal">
+                            <label for="buscarPersonal">Buscar personal</label>
+                            <div class="buscador-campo">
+                                <input type="text" id="buscarPersonal"
+                                       th:attr="data-url=@{/asistencia/usuarios/crear/buscar}"
+                                       maxlength="100"
+                                       placeholder="Apellidos, nombres o código"
+                                       autocomplete="off"
+                                       role="combobox"
+                                       aria-autocomplete="list"
+                                       aria-expanded="false"
+                                       aria-controls="resultadosPersonal"
+                                       aria-describedby="buscarPersonalAyuda">
+                                <ul id="resultadosPersonal" class="buscador-resultados"
+                                    role="listbox" aria-label="Personal encontrado" hidden></ul>
+                            </div>
+                            <span id="buscarPersonalAyuda" class="field-hint">
+                                Escribe al menos 2 caracteres. Solo aparece personal de tu
+                                sucursal que aún no tiene usuario. Usa las flechas y Enter para elegir.
+                            </span>
+                            <div id="buscarPersonalEstado" class="buscador-estado"
+                                 role="status" aria-live="polite"></div>
+                        </div>
+                    </div>
+
                     <div class="form-row single">
                         <div class="form-group">
                             <label for="codigo">Código <span class="required">*</span></label>
@@ -55,6 +83,8 @@
                             <span class="field-hint">
                                 9 dígitos — debe existir en el registro de personal
                             </span>
+                            <div id="personaElegida" class="persona-elegida"
+                                 aria-live="polite" hidden></div>
                         </div>
                     </div>
 
@@ -122,5 +152,6 @@
 
 <div th:replace="~{layout :: footer}"></div>
 <div th:replace="~{layout :: scripts}"></div>
+<script th:src="@{/js/usuarios-crear.js}"></script>
 </body>
 </html>

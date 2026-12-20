@@ -4,6 +4,8 @@ import lat.jbluesoft.erpadmin.core.security.AccesoFueraDeSucursalException;
 import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
 import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
 import lat.jbluesoft.erpadmin.core.util.MensajesError;
+import lat.jbluesoft.erpadmin.core.util.TextoBusqueda;
+import lat.jbluesoft.erpadmin.iam.dto.PersonalBusquedaDTO;
 import lat.jbluesoft.erpadmin.iam.model.RegistroSistema;
 import lat.jbluesoft.erpadmin.iam.model.Rol;
 import lat.jbluesoft.erpadmin.iam.model.Usuario;
@@ -14,11 +16,11 @@ import lat.jbluesoft.erpadmin.rrhh.model.Personal;
 import lat.jbluesoft.erpadmin.rrhh.service.PersonalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -65,6 +67,10 @@ import static lat.jbluesoft.erpadmin.core.security.AlcanceSucursal.ROL_SYS;
 public class UsuarioController {
 
     static final String CODIGO_NO_DISPONIBLE = "Ese código no está disponible para crear usuario.";
+
+    static final int MIN_CARACTERES_BUSQUEDA = 2;
+    static final int MAX_CARACTERES_BUSQUEDA = 100;
+    static final int MAX_RESULTADOS_BUSQUEDA = 10;
 
     private final UsuarioService  usuarioService;
     private final RolRepository   rolRepository;
@@ -119,9 +125,49 @@ public class UsuarioController {
         return "usuarios/crear";
     }
 
+    /**
+     * Buscador de personal para el formulario de alta. Es solo una ayuda: la
+     * autoridad sigue siendo la validación de POST /crear.
+     *
+     * Devuelve como máximo {@link #MAX_RESULTADOS_BUSQUEDA} personas que hoy
+     * podrían recibir usuario: de la sucursal de quien busca, habilitadas, sin
+     * usuario y fuera de SIN_EMPRESA. Compara apellidos, nombres y código sin
+     * distinguir mayúsculas ni tildes, en Java, sobre el personal ya limitado
+     * a la sucursal. Ni el texto buscado ni los resultados van al log.
+     */
+    @GetMapping(value = "/crear/buscar", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP')")
+    @ResponseBody
+    public List<PersonalBusquedaDTO> buscarPersonal(@RequestParam(name = "q", required = false) String q,
+                                                    @AuthenticationPrincipal CustomUserDetails userDetails) {
+        AlcanceSucursal.Contexto ctx = contextoGestor(userDetails);
+
+        String consulta = TextoBusqueda.normalizar(q);
+        if (consulta.length() < MIN_CARACTERES_BUSQUEDA || consulta.length() > MAX_CARACTERES_BUSQUEDA) {
+            return List.of();
+        }
+
+        Set<String> conUsuario = usuarioService.codigosConUsuario();
+        return personalService.listarPorEmpresaOrdenadoAntiguedad(ctx.idEmpresa()).stream()
+                .filter(p -> TextoBusqueda.contieneTodas(textoBuscable(p), consulta))
+                .filter(alcanceSucursal::puedeTenerUsuario)
+                .filter(p -> !conUsuario.contains(p.getCodigo().trim()))
+                .filter(p -> alcanceSucursal.puedePersonal(userDetails, p))
+                .limit(MAX_RESULTADOS_BUSQUEDA)
+                .map(UsuarioController::aResultadoBusqueda)
+                .toList();
+    }
+
+    /**
+     * Sin @Transactional: la transacción es la de usuarioService.crear. Si
+     * el controlador abriera una y el servicio rechazara el alta con
+     * IllegalArgumentException, la transacción compartida quedaría marcada
+     * para rollback y, aunque el catch convierta el rechazo en un mensaje,
+     * confirmarla al salir daría UnexpectedRollbackException (500).
+     * Por eso el personal se busca con sus relaciones ya cargadas.
+     */
     @PostMapping("/crear")
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP')")
-    @Transactional
     public String crear(@RequestParam String codigo,
                         @RequestParam(required = false) String email,
                         @RequestParam Integer idRol,
@@ -149,6 +195,8 @@ public class UsuarioController {
         } catch (AccessDeniedException e) {
             throw e;
         } catch (IllegalArgumentException e) {
+            // El mensaje del servicio lleva código o email: al log va solo el motivo
+            log.warn("Creación de usuario rechazada: {}", motivoRechazoAlta(e));
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/asistencia/usuarios/crear";
         } catch (Exception e) {
@@ -429,7 +477,9 @@ public class UsuarioController {
      * Devuelve false en los tres casos sin distinguirlos.
      */
     private boolean personalDisponibleParaUsuario(CustomUserDetails userDetails, String codigo) {
-        Personal personal = personalService.buscarPorCodigo(codigo).orElse(null);
+        // Con relaciones: sin transacción aquí, el departamento (LAZY) y su
+        // empresa deben llegar cargados para comprobar la sucursal.
+        Personal personal = personalService.buscarPorCodigoConRelaciones(codigo).orElse(null);
         boolean disponible = personal != null
                 && alcanceSucursal.puedePersonal(userDetails, personal)
                 && alcanceSucursal.puedeTenerUsuario(personal);
@@ -437,6 +487,41 @@ public class UsuarioController {
             log.warn("Creación de usuario rechazada: código no disponible");
         }
         return disponible;
+    }
+
+    /**
+     * Motivo de un rechazo de usuarioService.crear, sin datos personales:
+     * el mensaje original (que se muestra al usuario) incluye el código o el
+     * email y no debe ir al log.
+     */
+    static String motivoRechazoAlta(IllegalArgumentException e) {
+        String mensaje = e.getMessage() == null ? "" : e.getMessage();
+        if (mensaje.contains("ya está en uso"))      return "email en uso";
+        if (mensaje.contains("ya tiene un usuario")) return "el código ya tiene usuario";
+        if (mensaje.startsWith("No existe personal")) return "personal inexistente";
+        if (mensaje.startsWith("Rol no encontrado"))  return "rol inexistente";
+        return "dato no válido";
+    }
+
+    /** Código, apellidos y nombres, normalizados para comparar. */
+    private static String textoBuscable(Personal p) {
+        return TextoBusqueda.normalizar(String.join(" ",
+                nulo(p.getCodigo()), nulo(p.getApPat()), nulo(p.getApMat()), nulo(p.getNombres())));
+    }
+
+    private static PersonalBusquedaDTO aResultadoBusqueda(Personal p) {
+        String nivel = p.getNivel() != null ? nulo(p.getNivel().getDescripcionCorta()) : "";
+        String especialidad = p.getEspecialidad() != null ? nulo(p.getEspecialidad().getDescripcionCorta()) : "";
+        String departamento = p.getDepartamento() != null ? nulo(p.getDepartamento().getDescripcionCorta()) : "";
+        return new PersonalBusquedaDTO(
+                p.getCodigo().trim(),
+                (nulo(p.getApPat()) + " " + nulo(p.getApMat()) + " " + nulo(p.getNombres())).trim(),
+                (nivel + " " + especialidad).trim(),
+                departamento.trim());
+    }
+
+    private static String nulo(String s) {
+        return s == null ? "" : s.trim();
     }
 
     /** El rol solicitado debe existir y ser gestionable por quien actúa. */
