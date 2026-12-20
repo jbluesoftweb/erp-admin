@@ -17,6 +17,26 @@ datos. Ver [Personalización](#personalización) más abajo.
 - PostgreSQL 18
 - Maven
 
+## Arquitectura y diseño
+
+Aplicación web por capas (Spring Boot). Cada petición pasa por Spring Security (sesión, CSRF, rol), después por el controlador, que consulta a `AlcanceSucursal` para comprobar que el recurso pertenece a la sucursal del usuario, y por último por el servicio y el repositorio hasta PostgreSQL. Haz clic en cada imagen para verla en tamaño completo.
+
+### Arquitectura de la aplicación
+
+[![Arquitectura de erp-admin: navegador, seguridad, controladores, AlcanceSucursal, servicios, repositorios y PostgreSQL](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgsCuZCnNmZY0RZBCduSJ_SOZu2UYSVBV-MgiMnOKIMCsl_IIVY_gSb4CMkNFoqf7tilIQGLw0w93g_wdI3LVYaeyMzrscscOuv6tAvcK9eqDZEhWvxMmxvYLX2opUmw8OJVYd7Q_P5TVEZPl8vDnIbLUpacNUeJIOeb39KLZHeKTeAaqpYsPL-DJXnq84/s1600/erp-admin%20arquitectura%20de%20la%20aplicacion.png)](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgsCuZCnNmZY0RZBCduSJ_SOZu2UYSVBV-MgiMnOKIMCsl_IIVY_gSb4CMkNFoqf7tilIQGLw0w93g_wdI3LVYaeyMzrscscOuv6tAvcK9eqDZEhWvxMmxvYLX2opUmw8OJVYd7Q_P5TVEZPl8vDnIbLUpacNUeJIOeb39KLZHeKTeAaqpYsPL-DJXnq84/s1600/erp-admin%20arquitectura%20de%20la%20aplicacion.png)
+
+### Modelo de datos
+
+PostgreSQL con 4 esquemas (`rrhh`, `iam`, `asistencia` y `core`) y 13 tablas, creadas por `db/init-schema.sql`.
+
+[![Diagrama de base de datos de erp-admin: 13 tablas en 4 esquemas](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgcMVK_RNq3AUBZJy5TsC_BkIghq1JpD2yZ0ICRO0T2KlXH9r7P9CXBnlixNjtN9h8VDMPDRA72AoVfzQjIgjOQoif3zn8BJU9Hq7sURzjoH3s7UZt1iuAya6-Q-38O0lmLonX-QfYLWNxfx3avRz41nERdb_af0vTYVzrMewswEbp_pugpjlw5s3EDsAc/s1600/erp-admin%20diagrama%20base%20de%20datos.png)](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgcMVK_RNq3AUBZJy5TsC_BkIghq1JpD2yZ0ICRO0T2KlXH9r7P9CXBnlixNjtN9h8VDMPDRA72AoVfzQjIgjOQoif3zn8BJU9Hq7sURzjoH3s7UZt1iuAya6-Q-38O0lmLonX-QfYLWNxfx3avRz41nERdb_af0vTYVzrMewswEbp_pugpjlw5s3EDsAc/s1600/erp-admin%20diagrama%20base%20de%20datos.png)
+
+### Sucursales y roles
+
+Cada sucursal (`rrhh.empresa`) es independiente: ningún usuario ve ni modifica datos de otra. `SIN_EMPRESA` es la bolsa de personal sin sucursal y no tiene usuarios. Ver [Roles del sistema](#roles-del-sistema).
+
+[![Sucursales y roles de erp-admin: ADMIN_SYS, ADMIN_APP y ADMIN_DPTO, con aislamiento entre sucursales](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjCzDiG1jWBEx4t1FWmUNXAtoHi0DO75mIxISMrm8TkwudJfa_YaDDkZuvFijQGLEsVp5d7loB4LXmgWMZNcfjlClmGhjHhOgN3xvlf897u9oN8tzXgEmbIIVMVxfFTM8uHu5hi1034kaPMJb8nx7CAOSXvOoUIr-MkLMn5kLOEZrx79FrKVTpuXN2DJ0Q/s1600/erp-admin%20sucursales%20y%20roles.png)](https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjCzDiG1jWBEx4t1FWmUNXAtoHi0DO75mIxISMrm8TkwudJfa_YaDDkZuvFijQGLEsVp5d7loB4LXmgWMZNcfjlClmGhjHhOgN3xvlf897u9oN8tzXgEmbIIVMVxfFTM8uHu5hi1034kaPMJb8nx7CAOSXvOoUIr-MkLMn5kLOEZrx79FrKVTpuXN2DJ0Q/s1600/erp-admin%20sucursales%20y%20roles.png)
+
 ## Requisitos
 
 - JDK 25
@@ -187,11 +207,15 @@ Las páginas de error (404, 403, 500 y una genérica) están en `src/main/resour
 
 ## Roles del sistema
 
+Solo existen tres roles y los tres son **por sucursal**: actúan únicamente dentro de la suya. Cuando un id pedido es de otra sucursal o no existe, la respuesta es la misma (403), para no revelar qué existe en otras sucursales.
+
 | Rol | Alcance |
 |---|---|
-| `ADMIN_SYS` | Administración completa: usuarios, roles, etiquetas del sistema. |
-| `ADMIN_APP` | Administración de la sucursal: crea y gestiona usuarios `ADMIN_DPTO`. |
-| `ADMIN_DPTO` | Registra y consulta al personal y la asistencia de su propio departamento. |
+| `ADMIN_SYS` | Administra su sucursal: personal, usuarios (puede crear `ADMIN_SYS`, `ADMIN_APP` y `ADMIN_DPTO`), asistencia y almuerzo de cualquier departamento, consolidado, y las etiquetas y ocurrencias del sistema. |
+| `ADMIN_APP` | Gestiona el personal de su sucursal, crea y gestiona solo usuarios `ADMIN_DPTO`, y consulta el consolidado y la administración de registros. No registra asistencia. |
+| `ADMIN_DPTO` | Solo su departamento: ve al personal (edita únicamente el cargo), registra, actualiza e imprime la asistencia, y consulta el almuerzo. No gestiona usuarios. |
+
+El primer `ADMIN_SYS` de una sucursal nueva se crea directamente en la base de datos. Cambiar a una persona de departamento elimina su usuario (es intencional); su asistencia ya registrada permanece en el departamento donde se anotó.
 
 ## Licencia
 
