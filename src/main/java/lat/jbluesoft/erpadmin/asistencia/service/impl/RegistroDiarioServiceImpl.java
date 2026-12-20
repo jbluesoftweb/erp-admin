@@ -41,45 +41,11 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<RegistroDiario> listarTodos() {
-        log.debug("Listando todos los registros diarios");
-        List<RegistroDiario> registros = registroDiarioRepository.findAll();
-        cargarRelaciones(registros);
-        return registros;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<RegistroDiario> obtenerPorId(Integer id) {
-        log.debug("Obteniendo registro de asistencia por ID: {}", id);
-        Optional<RegistroDiario> registroOpt = registroDiarioRepository.findById(id);
-        registroOpt.ifPresent(this::cargarRelaciones);
-        return registroOpt;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<RegistroDiario> listarPorDepartamentoYFecha(Integer idDepartamento, LocalDate fecha) {
         log.debug("Listando registros por departamento: {} y fecha: {}", idDepartamento, fecha);
         List<RegistroDiario> registros = registroDiarioRepository.findByDepartamento_IdDepartamentoAndFechaRegistro(idDepartamento, fecha);
         cargarRelaciones(registros);
         return registros;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<RegistroDiario> listarPorFecha(LocalDate fecha) {
-        log.debug("Listando registros por fecha: {}", fecha);
-        List<RegistroDiario> registros = registroDiarioRepository.findByFechaRegistro(fecha);
-        cargarRelaciones(registros);
-        return registros;
-    }
-
-    @Override
-    @Transactional
-    public RegistroDiario guardar(RegistroDiario registroDiario) {
-        log.debug("Guardando registro de asistencia: {}", registroDiario);
-        return registroDiarioRepository.save(registroDiario);
     }
 
     @Override
@@ -133,24 +99,6 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
         List<RegistroDiario> registrosGuardados = registroDiarioRepository.saveAll(registros);
         log.info("Registros guardados exitosamente: {}", registrosGuardados.size());
         return registrosGuardados;
-    }
-
-    @Override
-    @Transactional
-    public void eliminar(Integer id) {
-        log.debug("Eliminando registro de asistencia con ID: {}", id);
-        registroDiarioRepository.deleteById(id);
-    }
-
-
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<RegistroDiario> listarPorPersonalYFecha(Integer idPersonal, LocalDate fecha) {
-        log.debug("Listando registros por personal: {} y fecha: {}", idPersonal, fecha);
-        List<RegistroDiario> registros = registroDiarioRepository.findByPersonal_IdPersonalAndFechaRegistro(idPersonal, fecha);
-        cargarRelaciones(registros);
-        return registros;
     }
 
     // ========== NUEVOS MÉTODOS ==========
@@ -734,15 +682,6 @@ public class RegistroDiarioServiceImpl implements RegistroDiarioService {
             log.error("Error al generar consolidado: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar consolidado del registro: " + e.getMessage(), e);
         }
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean existeRegistroHoyParaPersonal(Integer idPersonal) {
-        log.debug("Verificando si existe registro hoy para personal ID: {}", idPersonal);
-        LocalDate hoy = LocalDate.now();
-        return registroDiarioRepository
-                .existsByPersonal_IdPersonalAndFechaRegistro(idPersonal, hoy);
     }
 
     @Override

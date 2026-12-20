@@ -9,16 +9,18 @@ import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
+/**
+ * Registro diario de asistencia.
+ *
+ * Este servicio no comprueba el alcance: todo idDepartamento que recibe debe
+ * venir del contexto de quien actúa o estar ya validado con
+ * AlcanceSucursal.exigirDepartamento, y todo idEmpresa debe salir de
+ * AlcanceSucursal.idEmpresa. No hay consultas sin departamento ni sucursal.
+ */
 public interface RegistroDiarioService {
 
-
-    List<RegistroDiario> listarTodos();
-    Optional<RegistroDiario> obtenerPorId(Integer id);
     List<RegistroDiario> listarPorDepartamentoYFecha(Integer idDepartamento, LocalDate fecha);
-    List<RegistroDiario> listarPorFecha(LocalDate fecha);
-    RegistroDiario guardar(RegistroDiario registroDiario);
 
     /**
      * Guarda el registro de asistencia de un departamento en una fecha, en
@@ -31,9 +33,6 @@ public interface RegistroDiarioService {
      */
     List<RegistroDiario> guardarRegistrosEnBloque(Integer idDepartamento, LocalDate fechaRegistro,
                                                   List<RegistroIndividualDTO> filas, String creadoPor);
-
-    void eliminar(Integer id);
-    List<RegistroDiario> listarPorPersonalYFecha(Integer idPersonal, LocalDate fecha);
 
     // ========== NUEVOS MÉTODOS ==========
 
@@ -165,15 +164,9 @@ public interface RegistroDiarioService {
     ConsolidadoRegistroDTO obtenerConsolidadoPorFecha(LocalDate fechaRegistro, Integer idEmpresa);
 
     /**
-     * Verifica si existe un registro hoy para un personal específico.
-     * Usado para bloquear movimientos de personal cuando hay registro activo.
-     */
-    boolean existeRegistroHoyParaPersonal(Integer idPersonal);
-
-
-    /**
-     * Elimina el último registro de un departamento junto con su autorización.
-     * Solo ADMIN_SYS — solo el registro más reciente.
+     * Elimina el último registro (el más reciente) de un departamento.
+     * Lo usan ADMIN_SYS (departamento validado de su sucursal) y ADMIN_DPTO
+     * (su propio departamento); las reglas de fecha están en el controlador.
      */
     void eliminarUltimoRegistro(Integer idDepartamento);
 
@@ -184,8 +177,11 @@ public interface RegistroDiarioService {
     boolean existeRegistroPorDepartamentoYFecha(Integer idDepartamento, LocalDate fecha);
 
     /**
-     * Elimina el registro de un departamento en una fecha específica.
-     * Solo ADMIN_SYS — elimina también la autorización asociada.
+     * Elimina el registro de un departamento en una fecha específica, y en
+     * cascada los registros posteriores de ese departamento.
+     * Lo usan ADMIN_APP (solo el de hoy) y ADMIN_SYS, siempre sobre un
+     * departamento validado de su sucursal; la regla de fecha está en el
+     * controlador.
      */
     void eliminarRegistroPorDepartamentoYFecha(Integer idDepartamento, LocalDate fecha);
 

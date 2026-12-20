@@ -3,6 +3,7 @@ package lat.jbluesoft.erpadmin.asistencia.controller;
 import lat.jbluesoft.erpadmin.core.util.MensajesError;
 import lat.jbluesoft.erpadmin.asistencia.dto.AlmuerzoDTO;
 import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
+import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
 import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
 import lat.jbluesoft.erpadmin.rrhh.service.DepartamentoService;
 import lat.jbluesoft.erpadmin.asistencia.service.AlmuerzoService;
@@ -26,7 +27,9 @@ import java.time.LocalDate;
  * Funcionalidad:
  * - Lista de personal que recibe almuerzo
  * - SOLO personal PRESENTE (ocurrencia = ASISTIÓ)
- * - Por departamento (cada administrativo ve SOLO su departamento)
+ * - Por departamento: cada administrativo ve SOLO su departamento, que sale
+ * del contexto de quien actúa (AlcanceSucursal.contexto). Si no se puede
+ * determinar su sucursal, la respuesta es 403.
  */
 @Slf4j
 @Controller
@@ -36,6 +39,7 @@ public class AlmuerzoController {
 
     private final AlmuerzoService almuerzoService;
     private final DepartamentoService departamentoService;
+    private final AlcanceSucursal alcanceSucursal;
 
     /**
      * Muestra la página principal de almuerzo
@@ -50,9 +54,10 @@ public class AlmuerzoController {
 
         log.info("Mostrando almuerzo para usuario: {}", userDetails.getUsername());
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
-            // Obtener departamento del usuario logueado
-            Integer idDepartamento = userDetails.getIdDepartamento();
             Departamento departamento = departamentoService.buscarPorId(idDepartamento)
                     .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
 
@@ -95,9 +100,10 @@ public class AlmuerzoController {
 
         log.info("Generando impresión de almuerzo para fecha: {}", fecha);
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
-            // Obtener departamento del usuario logueado
-            Integer idDepartamento = userDetails.getIdDepartamento();
             Departamento departamento = departamentoService.buscarPorId(idDepartamento)
                     .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
 

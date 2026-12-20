@@ -19,9 +19,6 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
     @EntityGraph(attributePaths = {"personal", "nivel", "especialidad", "departamento", "ocurrencia"})
     List<RegistroDiario> findByDepartamento_IdDepartamentoAndFechaRegistro(Integer idDepartamento, LocalDate fechaRegistro);
 
-    @EntityGraph(attributePaths = {"personal", "nivel", "especialidad", "departamento", "ocurrencia"})
-    List<RegistroDiario> findByFechaRegistro(LocalDate fechaRegistro);
-
     boolean existsByDepartamento_IdDepartamentoAndFechaRegistro(Integer idDepartamento, LocalDate fechaRegistro);
 
     @EntityGraph(attributePaths = {"personal", "nivel", "especialidad", "departamento", "ocurrencia"})
@@ -30,9 +27,6 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
             LocalDate fechaInicio,
             LocalDate fechaFin
     );
-
-    @EntityGraph(attributePaths = {"personal", "nivel", "especialidad", "departamento", "ocurrencia"})
-    List<RegistroDiario> findByOcurrencia_IdOcurrenciaAndFechaRegistro(Integer idOcurrencia, LocalDate fechaRegistro);
 
     @Query("SELECT pd FROM RegistroDiario pd " +
             "JOIN FETCH pd.personal p " +
@@ -346,34 +340,15 @@ public interface RegistroDiarioRepository extends JpaRepository<RegistroDiario, 
     long countByFechaRegistroAndDepartamento_IdDepartamento(LocalDate fechaRegistro, Integer idDepartamento);
 
     /**
-     * Verifica si existe registro para un personal en una fecha específica.
-     * Usado para bloquear movimientos cuando hay registro activo hoy.
+     * Registros de una persona desde una fecha (incluida), de cualquier
+     * departamento: no filtra por sucursal ni por departamento.
+     *
+     * Solo para PersonalServiceImpl (actualizar y moverASinEmpresa), que lo
+     * usa para impedir el cambio de departamento de quien tiene registros
+     * desde hoy. Quien llama debe haber validado antes a la persona con
+     * AlcanceSucursal (exigirPersonal, o puedeIncorporar al incorporar
+     * desde SIN_EMPRESA); no usarlo para mostrar listados.
      */
-    boolean existsByPersonal_IdPersonalAndFechaRegistro(Integer idPersonal, LocalDate fechaRegistro);
-
-    /**
-     * Lista todos los registros de asistencia de un departamento en una fecha específica.
-     */
-    @EntityGraph(attributePaths = {"personal", "nivel", "especialidad", "departamento", "ocurrencia"})
-        List<RegistroDiario> findByPersonal_IdPersonalAndFechaRegistro(Integer idPersonal, LocalDate fechaRegistro);
-
-    /**
-     * Verifica si existe registro presente o futuro para un personal.
-     * Bloquea movimientos cuando hay registro hoy o en días futuros.
-     */
-    boolean existsByPersonal_IdPersonalAndFechaRegistroGreaterThanEqual(Integer idPersonal, LocalDate fecha);
-
-    /**
-     * Verifica si existe registro para un personal dentro de una ventana de fechas.
-     * Usado para bloquear movimientos cuando hay registro entre el
-     * día hábil anterior y el día hábil siguiente a hoy (ventana ampliada).
-     */
-    boolean existsByPersonal_IdPersonalAndFechaRegistroBetween(
-            Integer idPersonal, LocalDate desde, LocalDate hasta);
-
-    List<RegistroDiario> findByPersonal_IdPersonalAndFechaRegistroBetween(
-            Integer idPersonal, LocalDate desde, LocalDate hasta);
-
     List<RegistroDiario> findByPersonal_IdPersonalAndFechaRegistroGreaterThanEqualOrderByFechaRegistroAsc(
             Integer idPersonal, LocalDate fecha);
 

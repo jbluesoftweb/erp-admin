@@ -5,6 +5,7 @@ import lat.jbluesoft.erpadmin.asistencia.dto.ConsolidadoRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaBloqueDTO.RegistroIndividualDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.AsistenciaRegistroDTO;
 import lat.jbluesoft.erpadmin.asistencia.dto.ResumenRegistroDTO;
+import lat.jbluesoft.erpadmin.core.security.AccesoFueraDeSucursalException;
 import lat.jbluesoft.erpadmin.core.security.AlcanceSucursal;
 import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
 import lat.jbluesoft.erpadmin.asistencia.model.Ocurrencia;
@@ -37,6 +38,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Registro diario de asistencia, consolidado y administración de registros.
+ *
+ * Alcance, comprobado con {@link AlcanceSucursal}:
+ * - registrar, imprimir y actualizar operan siempre sobre el departamento de
+ *   quien actúa (AlcanceSucursal.contexto), nunca sobre uno de la petición.
+ * - El consolidado usa la sucursal de quien actúa.
+ * - Las rutas que reciben un idDepartamento (vista del consolidado,
+ *   administración y eliminar-ultimo de ADMIN_SYS) exigen que sea de la
+ *   sucursal de quien actúa.
+ *
+ * Un departamento ajeno o inexistente, o quien actúa sin sucursal válida,
+ * dan el mismo 403 ({@link AccesoFueraDeSucursalException}). Por eso las
+ * comprobaciones de alcance se hacen fuera de los try: ningún catch las
+ * convierte en una página de error o en una redirección.
+ */
 @Slf4j
 @Controller
 @RequestMapping("/asistencia")
@@ -63,9 +80,10 @@ public class RegistroDiarioController {
                                   RedirectAttributes redirectAttributes) {
         log.info("Mostrando formulario de registro de asistencia para usuario: {}", userDetails.getUsername());
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
-            // Obtener el departamento del usuario logueado
-            Integer idDepartamento = userDetails.getIdDepartamento();
             Departamento departamento = departamentoService.buscarPorId(idDepartamento)
                     .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
 
@@ -139,6 +157,9 @@ public class RegistroDiarioController {
                                      @AuthenticationPrincipal CustomUserDetails userDetails,
                                      RedirectAttributes redirectAttributes) {
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
             // Extraer fecha del registro
             String fechaRegistroStr = request.getParameter("fechaRegistro");
@@ -146,8 +167,6 @@ public class RegistroDiarioController {
 
             log.info("Iniciando guardado en bloque de registro de asistencia para fecha: {}", fechaRegistro);
 
-            // El departamento sale del contexto de quien actúa, nunca de la petición
-            Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
             String codigoUsuario = userDetails.getUsername();
 
             if (!userDetails.hasRole("ADMIN_SYS")
@@ -215,9 +234,10 @@ public class RegistroDiarioController {
 
         log.info("Mostrando página de impresión para usuario: {}", userDetails.getUsername());
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
-            // Obtener el departamento del usuario logueado
-            Integer idDepartamento = userDetails.getIdDepartamento();
             Departamento departamento = departamentoService.buscarPorId(idDepartamento)
                     .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
 
@@ -255,9 +275,10 @@ public class RegistroDiarioController {
 
         log.info("Mostrando formulario de actualización de registro para usuario: {}", userDetails.getUsername());
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
-            // Obtener el departamento del usuario logueado
-            Integer idDepartamento = userDetails.getIdDepartamento();
             Departamento departamento = departamentoService.buscarPorId(idDepartamento)
                     .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
 
@@ -329,15 +350,15 @@ public class RegistroDiarioController {
                                   @AuthenticationPrincipal CustomUserDetails userDetails,
                                   RedirectAttributes redirectAttributes) {
 
+        // El departamento sale del contexto de quien actúa, nunca de la petición
+        Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
+
         try {
             // Extraer fecha del registro
             String fechaRegistroStr = request.getParameter("fechaRegistro");
             LocalDate fechaRegistro = LocalDate.parse(fechaRegistroStr);
 
             log.info("Iniciando actualización de registro de asistencia para fecha: {}", fechaRegistro);
-
-            // El departamento sale del contexto de quien actúa, nunca de la petición
-            Integer idDepartamento = alcanceSucursal.contexto(userDetails).idDepartamento();
 
             // VALIDACIÓN: Verificar que sea el último registro
             LocalDate fechaUltimoRegistro = registroDiarioService.obtenerFechaUltimoRegistro(idDepartamento);
@@ -472,18 +493,10 @@ public class RegistroDiarioController {
 
         log.info("Mostrando consolidado del registro para fecha: {}", fechaConsulta);
 
+        // La sucursal sale del contexto de quien actúa
+        Integer idEmpresa = alcanceSucursal.idEmpresa(userDetails);
+
         try {
-            // Obtener la empresa del usuario ADMIN_APP
-            // El usuario ADMIN_APP tiene un departamento asignada, y ese departamento tiene una empresa
-            Integer idDepartamento = userDetails.getIdDepartamento();
-            Departamento departamentoUsuario = departamentoService.buscarPorId(idDepartamento)
-                    .orElseThrow(() -> new RuntimeException("Departamento del usuario no encontrado"));
-
-            Integer idEmpresa = departamentoUsuario.getEmpresa().getIdEmpresa();
-
-            log.info("Usuario ADMIN_APP pertenece a la empresa ID: {} ({})",
-                    idEmpresa, departamentoUsuario.getEmpresa().getDescripcionCorta());
-
             // Obtener consolidado del registro FILTRADO por empresa
             ConsolidadoRegistroDTO consolidado = registroDiarioService.obtenerConsolidadoPorFecha(fechaConsulta, idEmpresa);
 
@@ -505,9 +518,9 @@ public class RegistroDiarioController {
     }
 
     /**
-     * Vista previa vertical del registro de un departamento específica,
+     * Vista previa vertical del registro de un departamento específico,
      * para ser cargada dentro de un iframe desde el consolidado.
-     * Verifica que el departamento solicitada pertenezca a la empresa del usuario.
+     * Un departamento de otra sucursal o inexistente da 403.
      */
     @GetMapping("/consolidado/departamento/{idDepartamento}/vista")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
@@ -519,23 +532,9 @@ public class RegistroDiarioController {
 
         log.info("Vista previa de registro de departamento {} para modal, fecha {}", idDepartamento, fecha);
 
+        alcanceSucursal.exigirDepartamento(userDetails, idDepartamento);
+
         try {
-            Integer idDepartamentoUsuario = userDetails.getIdDepartamento();
-            Departamento departamentoUsuario = departamentoService.buscarPorId(idDepartamentoUsuario)
-                    .orElseThrow(() -> new RuntimeException("Departamento del usuario no encontrado"));
-            Integer idEmpresaUsuario = departamentoUsuario.getEmpresa().getIdEmpresa();
-
-            Departamento departamentoSolicitada = departamentoService.buscarPorId(idDepartamento)
-                    .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
-
-            if (departamentoSolicitada.getEmpresa() == null
-                    || !departamentoSolicitada.getEmpresa().getIdEmpresa().equals(idEmpresaUsuario)) {
-                log.warn("Acceso denegado: usuario de empresa {} intentó ver departamento {} de otra empresa",
-                        idEmpresaUsuario, idDepartamento);
-                model.addAttribute("error", "No tiene acceso a este departamento");
-                return "asistencia/registro-departamento";
-            }
-
             cargarDatosRegistro(idDepartamento, fecha, model);
 
             return "asistencia/registro-departamento";
@@ -560,14 +559,10 @@ public class RegistroDiarioController {
 
         log.info("Generando impresión del consolidado para fecha: {}", fecha);
 
+        // La sucursal sale del contexto de quien actúa
+        Integer idEmpresa = alcanceSucursal.idEmpresa(userDetails);
+
         try {
-            // Obtener la empresa del usuario ADMIN_APP
-            Integer idDepartamento = userDetails.getIdDepartamento();
-            Departamento departamentoUsuario = departamentoService.buscarPorId(idDepartamento)
-                    .orElseThrow(() -> new RuntimeException("Departamento del usuario no encontrado"));
-
-            Integer idEmpresa = departamentoUsuario.getEmpresa().getIdEmpresa();
-
             // Obtener consolidado del registro FILTRADO por empresa
             ConsolidadoRegistroDTO consolidado = registroDiarioService.obtenerConsolidadoPorFecha(fecha, idEmpresa);
 
@@ -596,13 +591,10 @@ public class RegistroDiarioController {
 
         log.info("Generando PDF del consolidado para fecha: {}", fecha);
 
+        // La sucursal sale del contexto de quien actúa
+        Integer idEmpresa = alcanceSucursal.idEmpresa(userDetails);
+
         try {
-            Integer idDepartamento = userDetails.getIdDepartamento();
-            Departamento departamentoUsuario = departamentoService.buscarPorId(idDepartamento)
-                    .orElseThrow(() -> new RuntimeException("Departamento del usuario no encontrado"));
-
-            Integer idEmpresa = departamentoUsuario.getEmpresa().getIdEmpresa();
-
             ConsolidadoRegistroDTO consolidado = registroDiarioService.obtenerConsolidadoPorFecha(fecha, idEmpresa);
 
             Context context = new Context();
@@ -628,8 +620,13 @@ public class RegistroDiarioController {
     }
 
     /**
-     * Elimina el último registro de un departamento.
-     * Solo ADMIN_SYS — operación de emergencia para casos de fuerza mayor.
+     * Elimina el último registro de un departamento. Entran dos roles:
+     * - ADMIN_SYS: el último registro de cualquier departamento de su
+     *   sucursal (operación de emergencia). Un departamento de otra sucursal
+     *   o inexistente da 403.
+     * - ADMIN_DPTO (sin ADMIN_SYS): solo el de su propio departamento, que
+     *   sale del contexto (el idDepartamento de la petición se ignora), y
+     *   solo si es un registro adelantado (fecha posterior a hoy).
      */
     @PostMapping("/eliminar-ultimo")
     @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_DPTO')")
@@ -638,19 +635,23 @@ public class RegistroDiarioController {
                                       @AuthenticationPrincipal CustomUserDetails userDetails,
                                       RedirectAttributes redirectAttributes) {
 
-        log.info("ADMIN_SYS {} solicitó eliminar último registro de departamento ID: {}",
+        log.info("Usuario {} solicitó eliminar último registro de departamento ID: {}",
                 userDetails.getUsername(), idDepartamento);
+
+        AlcanceSucursal.Contexto ctx = alcanceSucursal.contexto(userDetails);
+        boolean esAdminSys = ctx.nivel() == AlcanceSucursal.Nivel.SYS;
+        if (esAdminSys) {
+            alcanceSucursal.exigirDepartamento(userDetails, idDepartamento);
+        } else {
+            // ADMIN_DPTO: forzar su propio departamento, ignorar el de la petición
+            idDepartamento = ctx.idDepartamento();
+        }
 
         try {
             // Obtener fecha del último registro antes de eliminar (para el mensaje)
             LocalDate fechaUltimo = registroDiarioService.obtenerFechaUltimoRegistro(idDepartamento);
 
-            if (!userDetails.hasRole("ADMIN_SYS")) {
-                // ADMIN_DPTO: forzar su propia departamento, ignorar cualquier idDepartamento
-                // que venga en la petición (nunca confiar en ese parámetro para no-ADMIN_SYS).
-                idDepartamento = userDetails.getIdDepartamento();
-                fechaUltimo = registroDiarioService.obtenerFechaUltimoRegistro(idDepartamento);
-
+            if (!esAdminSys) {
                 if (fechaUltimo == null) {
                     redirectAttributes.addFlashAttribute("error",
                             "No existe ningún registro para tu departamento.");
@@ -695,8 +696,10 @@ public class RegistroDiarioController {
     }
 
     /**
-     * Vista de administración de registros — solo ADMIN_SYS
-     * Permite buscar y eliminar registros por departamento y fecha
+     * Vista de administración de registros — ADMIN_APP y ADMIN_SYS, solo
+     * departamentos de su sucursal. Permite buscar y eliminar registros por
+     * departamento y fecha. Un idDepartamento de otra sucursal o inexistente
+     * da 403.
      */
     @GetMapping("/admin")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
@@ -708,13 +711,17 @@ public class RegistroDiarioController {
 
         log.info("Vista admin registros — usuario: {}", userDetails.getUsername());
 
-        try {
-            Integer idDepartamentoUsuario = userDetails.getIdDepartamento();
-            Departamento departamentoUsuario = departamentoService.buscarPorId(idDepartamentoUsuario)
-                    .orElseThrow(() -> new RuntimeException("Departamento no encontrado"));
-            Integer idEmpresa = departamentoUsuario.getEmpresa().getIdEmpresa();
+        AlcanceSucursal.Contexto ctx = alcanceSucursal.contexto(userDetails);
+        if (idDepartamento != null) {
+            alcanceSucursal.exigirDepartamento(userDetails, idDepartamento);
+        }
 
-            List<Departamento> departamentos = departamentoService.listarPorEmpresa(idEmpresa);
+        try {
+            List<Departamento> departamentos = departamentoService.listarPorEmpresa(ctx.idEmpresa());
+            Departamento departamentoUsuario = departamentos.stream()
+                    .filter(d -> ctx.idDepartamento().equals(d.getIdDepartamento()))
+                    .findFirst()
+                    .orElse(null);
 
             List<RegistroDiario> registros = null;
             boolean busquedaRealizada = false;
@@ -743,7 +750,9 @@ public class RegistroDiarioController {
     }
 
     /**
-     * Eliminar registro por departamento y fecha — solo ADMIN_SYS
+     * Eliminar registro por departamento y fecha — ADMIN_APP y ADMIN_SYS,
+     * solo departamentos de su sucursal (otro o inexistente da 403).
+     * ADMIN_APP solo puede eliminar el registro de hoy; ADMIN_SYS, cualquiera.
      */
     @PostMapping("/admin/eliminar")
     @PreAuthorize("hasAnyRole('ADMIN_APP', 'ADMIN_SYS')")
@@ -754,6 +763,8 @@ public class RegistroDiarioController {
 
         log.warn("Usuario {} eliminando registro Departamento: {} fecha: {}",
                 userDetails.getUsername(), idDepartamento, fecha);
+
+        alcanceSucursal.exigirDepartamento(userDetails, idDepartamento);
 
         boolean esAdminSys = userDetails.hasRole("ADMIN_SYS");
         if (!esAdminSys && !fecha.equals(LocalDate.now())) {
