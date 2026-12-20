@@ -66,4 +66,12 @@ class LoginTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Sesión cerrada exitosamente")));
     }
+
+    @Test
+    void login_conSesionExpirada_muestraAviso() throws Exception {
+        mockMvc.perform(get("/login").param("expired", "true"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("role=\"alert\"")))
+                .andExpect(content().string(containsString("Tu sesión se cerró. Vuelve a iniciar sesión.")));
+    }
 }

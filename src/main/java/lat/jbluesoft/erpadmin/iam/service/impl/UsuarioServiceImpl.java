@@ -1,6 +1,7 @@
 package lat.jbluesoft.erpadmin.iam.service.impl;
 
 import lat.jbluesoft.erpadmin.core.security.GeneradorPasswordTemporal;
+import lat.jbluesoft.erpadmin.core.security.SesionesUsuario;
 import lat.jbluesoft.erpadmin.iam.model.RegistroSistema;
 import lat.jbluesoft.erpadmin.iam.model.Rol;
 import lat.jbluesoft.erpadmin.iam.model.Sistema;
@@ -35,6 +36,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final SistemaRepository       sistemaRepository;
     private final PasswordEncoder         passwordEncoder;
     private final GeneradorPasswordTemporal generadorPasswordTemporal;
+    private final SesionesUsuario         sesionesUsuario;
 
     // =============================================
     // LISTAR / BUSCAR
@@ -148,6 +150,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setPasswordHash(passwordEncoder.encode(passwordTemporal));
         usuario.setDebeCambiarPassword(true);
         Usuario guardado = usuarioRepository.save(usuario);
+        sesionesUsuario.cerrarSesionesTrasConfirmar(usuario.getCodigo());
         log.info("Password temporal generado para usuario: {}", usuario.getCodigo());
         return new CredencialTemporal(guardado, passwordTemporal);
     }
@@ -240,6 +243,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         nuevo.setSistema(sistema);
         nuevo.setCreatedBy(updatedBy);
         registroSistemaRepository.save(nuevo);
+        sesionesUsuario.cerrarSesionesTrasConfirmar(usuario.getCodigo());
 
         log.info("Rol actualizado: {} → {}", usuario.getCodigo(), rolNuevo.getCodigo());
     }
@@ -265,6 +269,7 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         usuario.setEnabled(false);
         usuarioRepository.save(usuario);
+        sesionesUsuario.cerrarSesionesTrasConfirmar(usuario.getCodigo());
         log.info("Usuario deshabilitado: {}", usuario.getCodigo());
     }
 
@@ -296,10 +301,18 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         registroSistemaRepository.deleteByUsuario(usuario);
         usuarioRepository.delete(usuario);
+        sesionesUsuario.cerrarSesionesTrasConfirmar(codigo);
 
         log.warn("USUARIO ELIMINADO AUTOMÁTICAMENTE — Código: {} (personal ID {} cambió de empresa/departamento)",
                 codigo, idPersonal);
 
         return true;
+    }
+
+    @Override
+    @Transactional
+    public void cerrarSesionesDePersonal(Integer idPersonal) {
+        usuarioRepository.findByPersonal_IdPersonal(idPersonal)
+                .ifPresent(u -> sesionesUsuario.cerrarSesionesTrasConfirmar(u.getCodigo()));
     }
 }

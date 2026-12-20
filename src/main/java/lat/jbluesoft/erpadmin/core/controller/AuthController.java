@@ -21,6 +21,7 @@ public class AuthController {
             @RequestParam(value = "error", required = false) String error,
             @RequestParam(value = "logout", required = false) String logout,
             @RequestParam(value = "passwordCambiada", required = false) String passwordCambiada,
+            @RequestParam(value = "expired", required = false) String expired,
             Model model
     ) {
         if (error != null) {
@@ -34,6 +35,10 @@ public class AuthController {
         if (passwordCambiada != null) {
             model.addAttribute("message",
                     "Contraseña actualizada correctamente. Inicia sesión con tu nueva contraseña.");
+        }
+
+        if (expired != null) {
+            model.addAttribute("error", "Tu sesión se cerró. Vuelve a iniciar sesión.");
         }
 
         return "auth/login";

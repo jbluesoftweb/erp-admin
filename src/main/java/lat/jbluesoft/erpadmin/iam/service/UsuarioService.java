@@ -92,4 +92,10 @@ public interface UsuarioService {
      * @return true si se eliminó un usuario, false si no tenía ninguno.
      */
     boolean eliminarPorPersonal(Integer idPersonal);
+
+    /**
+     * Cierra, cuando confirme la transacción, las sesiones abiertas del
+     * usuario asociado a un personal. No hace nada si no tiene usuario.
+     */
+    void cerrarSesionesDePersonal(Integer idPersonal);
 }

@@ -172,6 +172,7 @@ public class PersonalServiceImpl implements PersonalService {
                 .orElseThrow(() -> new IllegalArgumentException("Personal no encontrado: " + id));
         personal.setEnabled(false);
         personalRepository.save(personal);
+        usuarioService.cerrarSesionesDePersonal(id);
     }
 
     @Override

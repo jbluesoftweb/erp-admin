@@ -2,18 +2,31 @@ package lat.jbluesoft.erpadmin.rrhh.service.impl;
 
 import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
 import lat.jbluesoft.erpadmin.asistencia.repository.RegistroDiarioRepository;
+import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
+import lat.jbluesoft.erpadmin.core.security.GeneradorPasswordTemporal;
+import lat.jbluesoft.erpadmin.core.security.SesionesUsuario;
+import lat.jbluesoft.erpadmin.core.security.TransaccionDePrueba;
+import lat.jbluesoft.erpadmin.iam.model.Usuario;
+import lat.jbluesoft.erpadmin.iam.repository.RegistroSistemaRepository;
+import lat.jbluesoft.erpadmin.iam.repository.RolRepository;
+import lat.jbluesoft.erpadmin.iam.repository.SistemaRepository;
+import lat.jbluesoft.erpadmin.iam.repository.UsuarioRepository;
 import lat.jbluesoft.erpadmin.iam.service.UsuarioService;
+import lat.jbluesoft.erpadmin.iam.service.impl.UsuarioServiceImpl;
 import lat.jbluesoft.erpadmin.rrhh.model.Departamento;
 import lat.jbluesoft.erpadmin.rrhh.model.Personal;
 import lat.jbluesoft.erpadmin.rrhh.repository.PersonalRepository;
 import lat.jbluesoft.erpadmin.rrhh.service.PersonalConRegistrosException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.session.SessionRegistryImpl;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -97,6 +110,101 @@ class PersonalServiceImplTest {
 
         verify(personalRepository, never()).save(any());
         verify(usuarioService, never()).eliminarPorPersonal(anyInt());
+    }
+
+    @Test
+    void eliminar_pideCerrarLasSesionesDelUsuario() {
+        servicio.eliminar(ID);
+
+        verify(personalRepository).save(any());
+        verify(usuarioService).cerrarSesionesDePersonal(ID);
+    }
+
+    // ---------- Cierre de sesiones, con UsuarioServiceImpl y registro reales ----------
+
+    @Test
+    void actualizar_cambioDeDepartamento_cierraLaSesionSoloAlConfirmar() {
+        PersonalServiceImpl conSesiones = servicioConSesionesReales();
+
+        TransaccionDePrueba.fallarDespuesDe(() -> conSesiones.actualizar(persona(n2)));
+        assertThat(sesionExpirada()).isFalse();
+
+        TransaccionDePrueba.confirmar(() -> conSesiones.actualizar(persona(n2)));
+        assertThat(sesionExpirada()).isTrue();
+    }
+
+    @Test
+    void actualizar_mismoDepartamento_noCierraLaSesion() {
+        PersonalServiceImpl conSesiones = servicioConSesionesReales();
+
+        TransaccionDePrueba.confirmar(() -> conSesiones.actualizar(persona(n1)));
+
+        assertThat(sesionExpirada()).isFalse();
+    }
+
+    @Test
+    void moverASinEmpresa_cierraLaSesionSoloAlConfirmar() {
+        PersonalServiceImpl conSesiones = servicioConSesionesReales();
+
+        TransaccionDePrueba.fallarDespuesDe(() -> conSesiones.moverASinEmpresa(ID, 31));
+        assertThat(sesionExpirada()).isFalse();
+
+        TransaccionDePrueba.confirmar(() -> conSesiones.moverASinEmpresa(ID, 31));
+        assertThat(sesionExpirada()).isTrue();
+    }
+
+    @Test
+    void eliminar_cierraLaSesionSoloAlConfirmar() {
+        PersonalServiceImpl conSesiones = servicioConSesionesReales();
+
+        TransaccionDePrueba.fallarDespuesDe(() -> conSesiones.eliminar(ID));
+        assertThat(sesionExpirada()).isFalse();
+
+        TransaccionDePrueba.confirmar(() -> conSesiones.eliminar(ID));
+        assertThat(sesionExpirada()).isTrue();
+    }
+
+    @Test
+    void eliminar_personaSinUsuario_noHaceNada() {
+        PersonalServiceImpl conSesiones = servicioConSesionesReales();
+        when(usuarioRepository.findByPersonal_IdPersonal(ID)).thenReturn(Optional.empty());
+
+        TransaccionDePrueba.confirmar(() -> conSesiones.eliminar(ID));
+
+        assertThat(sesionExpirada()).isFalse();
+    }
+
+    private static final String CODIGO_USUARIO = "300000101";
+    private static final String SESION = "sesion-1";
+    private SessionRegistryImpl sessionRegistry;
+    private UsuarioRepository usuarioRepository;
+
+    /**
+     * PersonalServiceImpl con un UsuarioServiceImpl real (repositorios
+     * simulados) y un registro de sesiones real con una sesión abierta del
+     * usuario de la persona.
+     */
+    private PersonalServiceImpl servicioConSesionesReales() {
+        sessionRegistry = new SessionRegistryImpl();
+        usuarioRepository = mock(UsuarioRepository.class);
+
+        Usuario usuario = new Usuario();
+        usuario.setIdUsuario(5);
+        usuario.setCodigo(CODIGO_USUARIO);
+        usuario.setEnabled(true);
+        when(usuarioRepository.findByPersonal_IdPersonal(ID)).thenReturn(Optional.of(usuario));
+        sessionRegistry.registerNewSession(SESION, new CustomUserDetails(usuario, List.of()));
+
+        UsuarioServiceImpl usuarios = new UsuarioServiceImpl(usuarioRepository,
+                mock(PersonalRepository.class), mock(RegistroSistemaRepository.class),
+                mock(RolRepository.class), mock(SistemaRepository.class),
+                mock(PasswordEncoder.class), mock(GeneradorPasswordTemporal.class),
+                new SesionesUsuario(sessionRegistry));
+        return new PersonalServiceImpl(personalRepository, registroDiarioRepository, usuarios);
+    }
+
+    private boolean sesionExpirada() {
+        return sessionRegistry.getSessionInformation(SESION).isExpired();
     }
 
     private void conRegistroFuturo() {

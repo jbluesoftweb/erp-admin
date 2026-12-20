@@ -10,9 +10,12 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 
 /**
  * SecurityConfig
@@ -48,10 +51,30 @@ public class SecurityConfig {
     }
 
     /**
+     * Registro de sesiones abiertas (en memoria). Lo usan el control de
+     * sesiones concurrentes y SesionesUsuario, que cierra las sesiones de un
+     * usuario cuando cambian sus roles, su departamento o su estado.
+     */
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /**
+     * Publica el inicio y el fin de cada HttpSession como eventos de Spring,
+     * para que el registro borre las sesiones que terminan (logout,
+     * caducidad por inactividad).
+     */
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
+    }
+
+    /**
      * SecurityFilterChain - Configuración de seguridad HTTP
      */
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, SessionRegistry sessionRegistry) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
                         // Recursos públicos
@@ -100,6 +123,8 @@ public class SecurityConfig {
                         .sessionConcurrency(concurrency -> concurrency
                                 .maximumSessions(1)
                                 .maxSessionsPreventsLogin(false)
+                                .sessionRegistry(sessionRegistry)
+                                .expiredUrl("/login?expired=true")
                         )
                 )
                 .headers(headers -> headers
