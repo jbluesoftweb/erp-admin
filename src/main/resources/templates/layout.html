@@ -49,26 +49,27 @@
             <span class="menu-label">Dashboard</span>
         </a>
 
-        <!-- CATEGORÍA: ADMIN - Departamento (ADMIN_DPTO, ADMIN_APP y ADMIN_SYS, sobre su propio departamento) -->
+        <!-- CATEGORÍA: MI DEPARTAMENTO (ADMIN_DPTO, ADMIN_APP y ADMIN_SYS, sobre su propio departamento).
+             Título fijo: "MI " + etiqueta administrable rrhh.personal.departamento (por defecto "Departamento"). -->
         <div class="menu-group" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')">
             <button type="button" class="menu-category" aria-expanded="false" aria-controls="submenu-dpto">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
-                <span class="menu-label">ADMIN - <span th:text="${departamento != null ? departamento.descripcionCorta : 'Departamento'}">Depto 1</span></span>
+                <span class="menu-label" th:text="'MI ' + ${#strings.toUpperCase(etiquetas != null and etiquetas['rrhh.personal.departamento'] != null ? etiquetas['rrhh.personal.departamento'] : 'Departamento')}">MI DEPARTAMENTO</span>
                 <i class="bi bi-chevron-down arrow" aria-hidden="true"></i>
             </button>
             <div class="submenu collapsed" id="submenu-dpto">
                 <div class="submenu-inner">
                     <a th:href="@{/asistencia/registrar}" class="menu-item submenu-item" data-page="registrar">
                         <i class="bi bi-calendar-plus" aria-hidden="true"></i>
-                        <span class="menu-label">REGISTRAR</span>
+                        <span class="menu-label">REGISTRAR ASISTENCIA</span>
                     </a>
                     <a th:href="@{/asistencia/actualizar}" class="menu-item submenu-item" data-page="actualizar">
                         <i class="bi bi-pencil-square" aria-hidden="true"></i>
-                        <span class="menu-label">ACTUALIZAR</span>
+                        <span class="menu-label">ACTUALIZAR ASISTENCIA</span>
                     </a>
                     <a th:href="@{/asistencia/imprimir}" class="menu-item submenu-item" data-page="imprimir">
                         <i class="bi bi-printer" aria-hidden="true"></i>
-                        <span class="menu-label">IMPRIMIR</span>
+                        <span class="menu-label">IMPRIMIR ASISTENCIA</span>
                     </a>
                     <a th:href="@{/almuerzo}" class="menu-item submenu-item" data-page="almuerzo">
                         <i class="bi bi-cup-hot" aria-hidden="true"></i>
@@ -78,11 +79,11 @@
             </div>
         </div>
 
-        <!-- CATEGORÍA: ADMIN APP (solo si ADMIN_APP) -->
+        <!-- CATEGORÍA: ASISTENCIA DE LA SUCURSAL (ADMIN_APP y ADMIN_SYS): consolidado y administración de registros -->
         <div class="menu-group" sec:authorize="hasAnyRole('ADMIN_APP', 'ADMIN_SYS')">
             <button type="button" class="menu-category" aria-expanded="false" aria-controls="submenu-app">
                 <i class="bi bi-grid-1x2" aria-hidden="true"></i>
-                <span class="menu-label">Admin App</span>
+                <span class="menu-label">ASISTENCIA DE LA SUCURSAL</span>
                 <i class="bi bi-chevron-down arrow" aria-hidden="true"></i>
             </button>
             <div class="submenu collapsed" id="submenu-app">
@@ -91,13 +92,13 @@
                         <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
                         <span class="menu-label">CONSOLIDADO</span>
                     </a>
-                    <!-- ADMIN REGISTROS: sin sec:authorize propio; el grupo Admin App ya es solo
+                    <!-- ADMINISTRAR REGISTROS: sin sec:authorize propio; el grupo ASISTENCIA DE LA SUCURSAL ya es solo
                          para ADMIN_APP y ADMIN_SYS. ADMIN_SYS edita cualquier fecha y ADMIN_APP
                          solo hoy (validado en el backend). -->
                     <a th:href="@{/asistencia/admin}"
                        class="menu-item submenu-item" data-page="asistencia-admin">
                         <i class="bi bi-journal-check" aria-hidden="true"></i>
-                        <span class="menu-label">ADMIN REGISTROS</span>
+                        <span class="menu-label">ADMINISTRAR REGISTROS</span>
                     </a>
                 </div>
             </div>
@@ -113,27 +114,27 @@
             <div class="submenu collapsed" id="submenu-personal">
                 <div class="submenu-inner">
 
-                    <!-- LISTAR: todos los roles -->
+                    <!-- LISTAR PERSONAL: todos los roles -->
                     <a th:href="@{/personal/listar}"
                        class="menu-item submenu-item" data-page="personal-listar">
                         <i class="bi bi-list-ul" aria-hidden="true"></i>
-                        <span class="menu-label">LISTAR</span>
+                        <span class="menu-label">LISTAR PERSONAL</span>
                     </a>
 
-                    <!-- AGREGAR: solo ADMIN_APP y ADMIN_SYS -->
+                    <!-- INCORPORAR PERSONAL (personal ya existente): solo ADMIN_APP y ADMIN_SYS -->
                     <a sec:authorize="hasAnyRole('ADMIN_APP', 'ADMIN_SYS')"
                        th:href="@{/personal/agregar}"
                        class="menu-item submenu-item" data-page="personal-agregar">
                         <i class="bi bi-person-plus" aria-hidden="true"></i>
-                        <span class="menu-label">AGREGAR</span>
+                        <span class="menu-label">INCORPORAR PERSONAL</span>
                     </a>
 
-                    <!-- REGISTRAR: personal completamente nuevo, no existe en BD. Solo ADMIN_APP y ADMIN_SYS -->
+                    <!-- REGISTRAR PERSONAL NUEVO: personal completamente nuevo, no existe en BD. Solo ADMIN_APP y ADMIN_SYS -->
                     <a sec:authorize="hasAnyRole('ADMIN_APP', 'ADMIN_SYS')"
                        th:href="@{/personal/registrar}"
                        class="menu-item submenu-item" data-page="personal-registrar">
                         <i class="bi bi-person-add" aria-hidden="true"></i>
-                        <span class="menu-label">REGISTRAR NUEVO</span>
+                        <span class="menu-label">REGISTRAR PERSONAL NUEVO</span>
                     </a>
 
                 </div>
@@ -154,24 +155,24 @@
                     <a th:href="@{/asistencia/usuarios}"
                        class="menu-item submenu-item" data-page="usuarios-listar">
                         <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
-                        <span class="menu-label">LISTAR</span>
+                        <span class="menu-label">LISTAR USUARIOS</span>
                     </a>
 
                     <a th:href="@{/asistencia/usuarios/crear}"
                        class="menu-item submenu-item" data-page="usuarios-crear">
                         <i class="bi bi-shield-plus" aria-hidden="true"></i>
-                        <span class="menu-label">CREAR</span>
+                        <span class="menu-label">CREAR USUARIO</span>
                     </a>
 
                 </div>
             </div>
         </div>
 
-        <!-- CATEGORÍA: SISTEMA (solo ADMIN_SYS) -->
+        <!-- CATEGORÍA: CONFIGURACIÓN (solo ADMIN_SYS) -->
         <div class="menu-group" sec:authorize="hasRole('ADMIN_SYS')">
             <button type="button" class="menu-category" aria-expanded="false" aria-controls="submenu-sistema">
                 <i class="bi bi-gear" aria-hidden="true"></i>
-                <span class="menu-label">SISTEMA</span>
+                <span class="menu-label">CONFIGURACIÓN</span>
                 <i class="bi bi-chevron-down arrow" aria-hidden="true"></i>
             </button>
             <div class="submenu collapsed" id="submenu-sistema">

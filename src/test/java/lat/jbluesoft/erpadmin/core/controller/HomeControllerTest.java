@@ -19,8 +19,14 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -74,6 +80,94 @@ class HomeControllerTest {
                         containsString("<div class=\"dashboard-card-title\">Registrar Asistencia</div>"),
                         containsString("dashboard-card blue"),
                         containsString("<div class=\"dashboard-card-title\">Ver Registros</div>"))));
+    }
+
+    // ===== Menú lateral por rol (se busca por títulos de grupo y textos de opción,
+    // no por enlaces, que también aparecen en las tarjetas del dashboard) =====
+
+    private static final List<String> MI_DEPARTAMENTO = List.of(
+            "MI DEPARTAMENTO", "REGISTRAR ASISTENCIA", "ACTUALIZAR ASISTENCIA",
+            "IMPRIMIR ASISTENCIA", "ALMUERZO");
+    private static final List<String> ASISTENCIA_SUCURSAL = List.of(
+            "ASISTENCIA DE LA SUCURSAL", "CONSOLIDADO", "ADMINISTRAR REGISTROS");
+    private static final List<String> PERSONAL_GESTION = List.of(
+            "INCORPORAR PERSONAL", "REGISTRAR PERSONAL NUEVO");
+    private static final List<String> USUARIOS = List.of(
+            "USUARIOS", "LISTAR USUARIOS", "CREAR USUARIO");
+    private static final List<String> CONFIGURACION = List.of(
+            "CONFIGURACIÓN", "ADMINISTRAR ETIQUETAS", "REFRESCAR ETIQUETAS", "ADMINISTRAR OCURRENCIAS");
+
+    @Test
+    void menu_adminDpto_veMiDepartamentoYSoloListarPersonal() throws Exception {
+        String html = renderDashboard("ADMIN_DPTO");
+
+        assertPresentes(html, MI_DEPARTAMENTO);
+        assertPresentes(html, List.of("PERSONAL", "LISTAR PERSONAL"));
+        assertAusentes(html, PERSONAL_GESTION);
+        assertAusentes(html, ASISTENCIA_SUCURSAL);
+        assertAusentes(html, USUARIOS);
+        assertAusentes(html, CONFIGURACION);
+    }
+
+    @Test
+    void menu_adminApp_veTodoMenosConfiguracion() throws Exception {
+        String html = renderDashboard("ADMIN_APP");
+
+        assertPresentes(html, MI_DEPARTAMENTO);
+        assertPresentes(html, ASISTENCIA_SUCURSAL);
+        assertPresentes(html, List.of("PERSONAL", "LISTAR PERSONAL"));
+        assertPresentes(html, PERSONAL_GESTION);
+        assertPresentes(html, USUARIOS);
+        assertAusentes(html, CONFIGURACION);
+    }
+
+    @Test
+    void menu_adminSys_veTodo() throws Exception {
+        String html = renderDashboard("ADMIN_SYS");
+
+        assertPresentes(html, MI_DEPARTAMENTO);
+        assertPresentes(html, ASISTENCIA_SUCURSAL);
+        assertPresentes(html, List.of("PERSONAL", "LISTAR PERSONAL"));
+        assertPresentes(html, PERSONAL_GESTION);
+        assertPresentes(html, USUARIOS);
+        assertPresentes(html, CONFIGURACION);
+    }
+
+    @Test
+    void menu_tituloMiDepartamento_esFijoYNoUsaElNombreDelDepartamento() throws Exception {
+        String html = renderDashboard("ADMIN_DPTO");
+
+        assertThat(html).doesNotContain("ADMIN - ");
+        assertThat(html).doesNotContain(etiqueta("Depto Prueba"));
+    }
+
+    @Test
+    void menu_tituloMiDepartamento_usaLaEtiquetaAdministrable() throws Exception {
+        when(etiquetaService.getTodas()).thenReturn(Map.of("rrhh.personal.departamento", "Compañía"));
+
+        String html = renderDashboard("ADMIN_DPTO");
+
+        assertThat(html).contains(etiqueta("MI COMPAÑÍA"));
+        assertThat(html).doesNotContain(etiqueta("MI DEPARTAMENTO"));
+    }
+
+    private String renderDashboard(String codigoRol) throws Exception {
+        return mockMvc.perform(get("/dashboard").with(user(actor(codigoRol))))
+                .andExpect(status().isOk())
+                .andExpect(view().name("dashboard/index"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private static String etiqueta(String texto) {
+        return "<span class=\"menu-label\">" + texto + "</span>";
+    }
+
+    private static void assertPresentes(String html, List<String> textos) {
+        textos.forEach(t -> assertThat(html).as("menú debe mostrar %s", t).contains(etiqueta(t)));
+    }
+
+    private static void assertAusentes(String html, List<String> textos) {
+        textos.forEach(t -> assertThat(html).as("menú no debe mostrar %s", t).doesNotContain(etiqueta(t)));
     }
 
     private static CustomUserDetails actor(String codigoRol) {
