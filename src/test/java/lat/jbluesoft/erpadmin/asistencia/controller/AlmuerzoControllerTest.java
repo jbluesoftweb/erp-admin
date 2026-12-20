@@ -43,6 +43,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -60,6 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AlmuerzoControllerTest {
 
     private static final int ID_N1 = 11;
+    private static final int ID_N2 = 12;
     private static final int ID_S1 = 21;
     private static final int ID_SIN_DPTO = 31;
     private static final int ID_DPTO_INEXISTENTE = 99;
@@ -81,14 +83,16 @@ class AlmuerzoControllerTest {
     @MockitoBean
     private CustomUserDetailsService customUserDetailsService;
 
-    private final Departamento n1 = departamento(ID_N1, "N1", new Empresa(1, "NORTE", "Sucursal Norte"));
+    private final Empresa norte = new Empresa(1, "NORTE", "Sucursal Norte");
+    private final Departamento n1 = departamento(ID_N1, "N1", norte);
+    private final Departamento n2 = departamento(ID_N2, "N2", norte);
     private final Departamento s1 = departamento(ID_S1, "S1", new Empresa(2, "SUR", "Sucursal Sur"));
     private final Departamento sinDpto = departamento(ID_SIN_DPTO, "SIN_DPTO",
             new Empresa(3, Empresa.SIN_EMPRESA, "Sin empresa"));
 
     @BeforeEach
     void preparar() {
-        for (Departamento d : List.of(n1, s1, sinDpto)) {
+        for (Departamento d : List.of(n1, n2, s1, sinDpto)) {
             when(departamentoService.buscarPorId(d.getIdDepartamento())).thenReturn(Optional.of(d));
         }
         when(departamentoService.buscarPorId(ID_DPTO_INEXISTENTE)).thenReturn(Optional.empty());
@@ -151,10 +155,35 @@ class AlmuerzoControllerTest {
         verify(almuerzoService, never()).obtenerAlmuerzoPorDepartamento(any(), any());
     }
 
-    @Test
-    void almuerzo_adminAppNoEntra() throws Exception {
-        mockMvc.perform(get("/almuerzo").with(user(actor("ADMIN_APP", ID_N1))))
+    @ParameterizedTest(name = "{0}: ADMIN_APP entra sobre su propio departamento")
+    @ValueSource(strings = {"/almuerzo", "/almuerzo/imprimir"})
+    void almuerzo_adminAppEntraSobreSuPropioDepartamento(String ruta) throws Exception {
+        mockMvc.perform(get(ruta).with(user(actor("ADMIN_APP", ID_N1)))
+                        .param("fecha", HOY.toString())
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("departamento", n1));
+
+        verify(almuerzoService).obtenerAlmuerzoPorDepartamento(HOY, ID_N1);
+        verify(almuerzoService, never()).obtenerAlmuerzoPorDepartamento(any(), eq(ID_N2));
+    }
+
+    @ParameterizedTest(name = "{0}: ADMIN_APP con departamento propio inexistente da 403")
+    @ValueSource(strings = {"/almuerzo", "/almuerzo/imprimir"})
+    void almuerzo_adminAppConDepartamentoInexistente_403(String ruta) throws Exception {
+        mockMvc.perform(get(ruta).with(user(actor("ADMIN_APP", ID_DPTO_INEXISTENTE)))
+                        .param("fecha", HOY.toString()))
                 .andExpect(status().isForbidden());
+
+        verify(almuerzoService, never()).obtenerAlmuerzoPorDepartamento(any(), any());
+    }
+
+    @ParameterizedTest(name = "{0}: sin sesión va al login")
+    @ValueSource(strings = {"/almuerzo", "/almuerzo/imprimir"})
+    void almuerzo_sinSesion_vaAlLogin(String ruta) throws Exception {
+        mockMvc.perform(get(ruta).param("fecha", HOY.toString()))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"));
 
         verify(almuerzoService, never()).obtenerAlmuerzoPorDepartamento(any(), any());
     }

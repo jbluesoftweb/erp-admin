@@ -74,7 +74,7 @@ public class RegistroDiarioController {
      * ACTUALIZADO: Usa prepararRegistroDiario() que compara efectivo vs último registro
      */
     @GetMapping("/registrar")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String mostrarRegistro(@AuthenticationPrincipal CustomUserDetails userDetails,
                                   @RequestParam(required = false) LocalDate fecha,
                                   Model model,
@@ -153,7 +153,7 @@ public class RegistroDiarioController {
      * Guarda el registro de asistencia en bloque - recibe parámetros HTTP directamente
      */
     @PostMapping("/guardar-bloque")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String guardarRegistroBloque(HttpServletRequest request,
                                      @AuthenticationPrincipal CustomUserDetails userDetails,
                                      RedirectAttributes redirectAttributes) {
@@ -228,7 +228,7 @@ public class RegistroDiarioController {
      * Sin fecha pre-seleccionada - el usuario debe seleccionar
      */
     @GetMapping("/imprimir")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String mostrarImprimir(@AuthenticationPrincipal CustomUserDetails userDetails,
                                   @RequestParam(required = false) LocalDate fecha,
                                   Model model) {
@@ -270,7 +270,7 @@ public class RegistroDiarioController {
      * Solo se puede actualizar el último registro
      */
     @GetMapping("/actualizar")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String mostrarActualizar(@AuthenticationPrincipal CustomUserDetails userDetails,
                                     Model model) {
 
@@ -346,7 +346,7 @@ public class RegistroDiarioController {
      * Elimina el registro anterior y guarda los nuevos datos
      */
     @PostMapping("/actualizar")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String actualizarRegistro(HttpServletRequest request,
                                   @AuthenticationPrincipal CustomUserDetails userDetails,
                                   RedirectAttributes redirectAttributes) {
@@ -619,11 +619,11 @@ public class RegistroDiarioController {
     }
 
     /**
-     * Elimina el último registro de un departamento. Entran dos roles:
+     * Elimina el último registro de un departamento. Entran tres roles:
      * - ADMIN_SYS: el último registro de cualquier departamento de su
      *   sucursal (operación de emergencia). Un departamento de otra sucursal
      *   o inexistente da 403.
-     * - ADMIN_DPTO (sin ADMIN_SYS): solo el de su propio departamento, que
+     * - ADMIN_DPTO y ADMIN_APP (sin ADMIN_SYS): solo el de su propio departamento, que
      *   sale del contexto (el idDepartamento de la petición se ignora), y
      *   solo si es un registro adelantado (fecha posterior a hoy).
      *
@@ -633,7 +633,7 @@ public class RegistroDiarioController {
      * daría UnexpectedRollbackException en vez del mensaje.
      */
     @PostMapping("/eliminar-ultimo")
-    @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_DPTO')")
+    @PreAuthorize("hasAnyRole('ADMIN_SYS', 'ADMIN_APP', 'ADMIN_DPTO')")
     public String eliminarUltimoRegistro(@RequestParam Integer idDepartamento,
                                       @AuthenticationPrincipal CustomUserDetails userDetails,
                                       RedirectAttributes redirectAttributes) {
@@ -646,7 +646,7 @@ public class RegistroDiarioController {
         if (esAdminSys) {
             alcanceSucursal.exigirDepartamento(userDetails, idDepartamento);
         } else {
-            // ADMIN_DPTO: forzar su propio departamento, ignorar el de la petición
+            // No SYS (ADMIN_DPTO o ADMIN_APP): forzar su propio departamento, ignorar el de la petición
             idDepartamento = ctx.idDepartamento();
         }
 

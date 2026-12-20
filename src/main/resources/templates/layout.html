@@ -49,8 +49,8 @@
             <span class="menu-label">Dashboard</span>
         </a>
 
-        <!-- CATEGORÍA: ADMIN - Departamento (solo si ADMIN_DPTO) -->
-        <div class="menu-group" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')">
+        <!-- CATEGORÍA: ADMIN - Departamento (ADMIN_DPTO, ADMIN_APP y ADMIN_SYS, sobre su propio departamento) -->
+        <div class="menu-group" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')">
             <button type="button" class="menu-category" aria-expanded="false" aria-controls="submenu-dpto">
                 <i class="bi bi-person-badge" aria-hidden="true"></i>
                 <span class="menu-label">ADMIN - <span th:text="${departamento != null ? departamento.descripcionCorta : 'Departamento'}">Depto 1</span></span>

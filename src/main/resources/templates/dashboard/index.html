@@ -46,7 +46,7 @@
         <!-- CARDS DE ACCESO RÁPIDO -->
         <div class="dashboard-cards">
             <!-- REGISTRAR ASISTENCIA -->
-            <div class="dashboard-card green" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')">
+            <div class="dashboard-card green" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')">
                 <div class="dashboard-card-icon">
                     <i class="bi bi-calendar-plus"></i>
                 </div>
@@ -61,7 +61,7 @@
             </div>
 
             <!-- VER REGISTROS -->
-            <div class="dashboard-card blue" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')">
+            <div class="dashboard-card blue" sec:authorize="hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')">
                 <div class="dashboard-card-icon">
                     <i class="bi bi-eye"></i>
                 </div>

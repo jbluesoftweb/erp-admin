@@ -45,7 +45,7 @@ public class AlmuerzoController {
      * Con datepicker, resumen de totales y botón imprimir
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String mostrarAlmuerzo(@AuthenticationPrincipal CustomUserDetails userDetails,
                                        @RequestParam(required = false) LocalDate fecha,
                                        Model model) {
@@ -90,7 +90,7 @@ public class AlmuerzoController {
      * Se abre automáticamente con window.print()
      */
     @GetMapping("/imprimir")
-    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_SYS')")
+    @PreAuthorize("hasAnyRole('ADMIN_DPTO', 'ADMIN_APP', 'ADMIN_SYS')")
     public String imprimirAlmuerzo(@AuthenticationPrincipal CustomUserDetails userDetails,
                                         @RequestParam LocalDate fecha,
                                         Model model) {

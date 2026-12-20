@@ -98,7 +98,7 @@ public class SecurityConfig {
                                 // Regla general — cubre todo lo demás de asistencia
                                 .requestMatchers("/asistencia/**").hasAnyRole("ADMIN_DPTO", "ADMIN_APP", "ADMIN_SYS")
 
-                                .requestMatchers("/almuerzo/**").hasAnyRole("ADMIN_DPTO", "ADMIN_SYS")
+                                .requestMatchers("/almuerzo/**").hasAnyRole("ADMIN_DPTO", "ADMIN_APP", "ADMIN_SYS")
 
                         // Cualquier otra ruta requiere autenticación
                         .anyRequest().authenticated()

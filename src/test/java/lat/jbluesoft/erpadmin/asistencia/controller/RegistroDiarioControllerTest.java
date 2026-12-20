@@ -517,6 +517,150 @@ class RegistroDiarioControllerTest {
     }
 
     // =============================================
+    // ADMIN_APP en las pantallas del departamento: entra como ADMIN_DPTO,
+    // siempre sobre su propio departamento (el de la petición se ignora)
+    // =============================================
+
+    @Test
+    void registrar_adminAppAbreSuPropioDepartamento() throws Exception {
+        mockMvc.perform(get("/asistencia/registrar").with(user(actor(APP, ID_N1)))
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("asistencia/registrar"))
+                .andExpect(model().attribute("departamento", n1));
+
+        verify(registroDiarioService).prepararRegistroDiario(ID_N1, HOY);
+        verify(registroDiarioService, never()).prepararRegistroDiario(eq(ID_N2), any());
+    }
+
+    @Test
+    void actualizarGet_adminAppAbreSuPropioDepartamento() throws Exception {
+        mockMvc.perform(get("/asistencia/actualizar").with(user(actor(APP, ID_N1)))
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("asistencia/actualizar"))
+                .andExpect(model().attribute("departamento", n1));
+
+        verify(registroDiarioService).obtenerFechaUltimoRegistro(ID_N1);
+        verify(registroDiarioService, never()).obtenerFechaUltimoRegistro(ID_N2);
+    }
+
+    @Test
+    void imprimir_adminAppAbreSuPropioDepartamento() throws Exception {
+        mockMvc.perform(get("/asistencia/imprimir").with(user(actor(APP, ID_N1)))
+                        .param("fecha", HOY.toString())
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("asistencia/imprimir"))
+                .andExpect(model().attribute("departamento", n1));
+
+        verify(registroDiarioService).existeRegistroPorDepartamentoYFecha(ID_N1, HOY);
+        verify(registroDiarioService, never()).existeRegistroPorDepartamentoYFecha(eq(ID_N2), any());
+    }
+
+    @Test
+    void guardarBloque_adminAppGuardaEnSuPropioDepartamento() throws Exception {
+        mockMvc.perform(post("/asistencia/guardar-bloque").with(csrf()).with(user(actor(APP, ID_N1)))
+                        .param("fechaRegistro", HOY.toString())
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(redirectedUrl("/asistencia/imprimir"))
+                .andExpect(flash().attributeExists("success"));
+
+        verify(registroDiarioService).guardarRegistrosEnBloque(eq(ID_N1), eq(HOY), any(), anyString());
+        verify(registroDiarioService, never()).guardarRegistrosEnBloque(eq(ID_N2), any(), any(), any());
+    }
+
+    @Test
+    void guardarBloque_adminAppSigueLasReglasDeAdminDpto() throws Exception {
+        // Como ADMIN_DPTO (y a diferencia de ADMIN_SYS), no puede saltarse un día pendiente
+        when(registroDiarioService.puedeRegistrarAsistencia(ID_N1, HOY)).thenReturn(false);
+        when(registroDiarioService.obtenerDiaHabilAnterior(HOY)).thenReturn(AYER);
+
+        mockMvc.perform(post("/asistencia/guardar-bloque").with(csrf()).with(user(actor(APP, ID_N1)))
+                        .param("fechaRegistro", HOY.toString()))
+                .andExpect(redirectedUrl("/asistencia/registrar?fecha=" + AYER));
+
+        verify(registroDiarioService, never()).guardarRegistrosEnBloque(any(), any(), any(), any());
+    }
+
+    @Test
+    void actualizarPost_adminAppActualizaSuPropioDepartamento() throws Exception {
+        when(registroDiarioService.obtenerFechaUltimoRegistro(ID_N1)).thenReturn(HOY);
+        when(registroDiarioService.obtenerFechaUltimoRegistro(ID_N2)).thenReturn(HOY);
+
+        mockMvc.perform(post("/asistencia/actualizar").with(csrf()).with(user(actor(APP, ID_N1)))
+                        .param("fechaRegistro", HOY.toString())
+                        .param("idDepartamento", String.valueOf(ID_N2)))
+                .andExpect(redirectedUrl("/asistencia/imprimir"));
+
+        verify(registroDiarioService).actualizarRegistro(eq(ID_N1), eq(HOY), any());
+        verify(registroDiarioService, never()).actualizarRegistro(eq(ID_N2), any(), any());
+        verify(registroDiarioService, never()).obtenerFechaUltimoRegistro(ID_N2);
+    }
+
+    @ParameterizedTest(name = "ADMIN_APP pide el departamento {0}: solo se toca el suyo")
+    @ValueSource(ints = {ID_N2, ID_S1, ID_DPTO_INEXISTENTE})
+    void eliminarUltimo_adminAppQuedaForzadoASuDepartamento(int idPedido) throws Exception {
+        when(registroDiarioService.obtenerFechaUltimoRegistro(ID_N1)).thenReturn(HOY.plusDays(1));
+
+        mockMvc.perform(eliminarUltimo(APP, ID_N1, idPedido))
+                .andExpect(redirectedUrl("/asistencia/actualizar"))
+                .andExpect(flash().attributeExists("success"));
+
+        verify(registroDiarioService).eliminarUltimoRegistro(ID_N1);
+        verify(registroDiarioService, never()).eliminarUltimoRegistro(idPedido);
+        verify(registroDiarioService, never()).obtenerFechaUltimoRegistro(idPedido);
+    }
+
+    @Test
+    void eliminarUltimo_adminAppNoBorraUnRegistroDeHoyNiAnterior() throws Exception {
+        // Misma regla que ADMIN_DPTO: solo un registro adelantado
+        when(registroDiarioService.obtenerFechaUltimoRegistro(ID_N1)).thenReturn(HOY);
+
+        mockMvc.perform(eliminarUltimo(APP, ID_N1, ID_N2))
+                .andExpect(redirectedUrl("/asistencia/actualizar"))
+                .andExpect(flash().attributeExists("error"));
+
+        verify(registroDiarioService, never()).eliminarUltimoRegistro(any());
+        verify(registroDiarioService, never()).obtenerFechaUltimoRegistro(ID_N2);
+    }
+
+    @ParameterizedTest(name = "{0}: ADMIN_APP con departamento propio inexistente da 403")
+    @ValueSource(strings = {"/asistencia/registrar", "/asistencia/imprimir", "/asistencia/actualizar"})
+    void vistasDelDepartamento_adminAppConDepartamentoInexistente_403(String ruta) throws Exception {
+        mockMvc.perform(get(ruta).with(user(actor(APP, ID_DPTO_INEXISTENTE))))
+                .andExpect(es403());
+    }
+
+    // =============================================
+    // Sin sesión: se va al login
+    // =============================================
+
+    @ParameterizedTest(name = "GET {0} sin sesión va al login")
+    @ValueSource(strings = {"/asistencia/registrar", "/asistencia/imprimir", "/asistencia/actualizar"})
+    void vistasDelDepartamento_sinSesion_vaAlLogin(String ruta) throws Exception {
+        mockMvc.perform(get(ruta))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"));
+
+        verify(registroDiarioService, never()).prepararRegistroDiario(any(), any());
+    }
+
+    @ParameterizedTest(name = "POST {0} sin sesión va al login")
+    @ValueSource(strings = {"/asistencia/guardar-bloque", "/asistencia/actualizar", "/asistencia/eliminar-ultimo"})
+    void postsDelDepartamento_sinSesion_vaAlLogin(String ruta) throws Exception {
+        mockMvc.perform(post(ruta).with(csrf())
+                        .param("fechaRegistro", HOY.toString())
+                        .param("idDepartamento", String.valueOf(ID_N1)))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/login"));
+
+        verify(registroDiarioService, never()).guardarRegistrosEnBloque(any(), any(), any(), any());
+        verify(registroDiarioService, never()).actualizarRegistro(any(), any(), any());
+        verify(registroDiarioService, never()).eliminarUltimoRegistro(any());
+    }
+
+    // =============================================
     // Auxiliares
     // =============================================
 
