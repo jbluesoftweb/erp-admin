@@ -12,6 +12,7 @@ import lat.jbluesoft.erpadmin.asistencia.model.Ocurrencia;
 import lat.jbluesoft.erpadmin.asistencia.model.RegistroDiario;
 import lat.jbluesoft.erpadmin.rrhh.model.Personal;
 import lat.jbluesoft.erpadmin.core.security.CustomUserDetails;
+import lat.jbluesoft.erpadmin.core.service.EtiquetaService;
 import lat.jbluesoft.erpadmin.rrhh.service.DepartamentoService;
 import lat.jbluesoft.erpadmin.asistencia.service.OcurrenciaService;
 import lat.jbluesoft.erpadmin.asistencia.service.RegistroDiarioService;
@@ -67,6 +68,7 @@ public class RegistroDiarioController {
     private final SpringTemplateEngine templateEngine;
     private final PdfGeneratorService pdfGeneratorService;
     private final AlcanceSucursal alcanceSucursal;
+    private final EtiquetaService etiquetaService;
 
     /**
      * Muestra la página de registro de asistencia
@@ -600,6 +602,8 @@ public class RegistroDiarioController {
             Context context = new Context();
             context.setVariable("consolidado", consolidado);
             context.setVariable("fechaSeleccionada", fecha);
+            // Este Context no pasa por EtiquetaControllerAdvice: las etiquetas se añaden aquí
+            context.setVariable("etiquetas", etiquetaService.getTodas());
 
             String html = templateEngine.process("asistencia/consolidado-imprimir", context);
 

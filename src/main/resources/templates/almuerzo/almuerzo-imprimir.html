@@ -129,7 +129,7 @@
 
     <!-- TÍTULO PRINCIPAL -->
     <div class="titulo-principal">
-        <span th:text="'RELACIÓN DE PERSONAL: ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo1'])} + ', SUPERVISORES, ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo2'])}">RELACIÓN DE PERSONAL: GRUPO 1, SUPERVISORES, GRUPO 2</span><br>
+        <span th:text="'RELACIÓN DE PERSONAL: ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo1'])} + ', ' + ${#strings.toUpperCase(etiquetas['rrhh.personal.grupo2'])}">RELACIÓN DE PERSONAL: GRUPO 1, GRUPO 2</span><br>
         <span th:text="${departamento.descripcionLarga}">DEPARTAMENTO DE TECNOLOGÍA</span><br>
         QUE PASA ALIMENTOS EL <span th:text="${#temporals.format(almuerzo.fecha, 'dd-MM-yyyy')}">12-03-2026</span>
     </div>

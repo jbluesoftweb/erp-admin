@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -33,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +49,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
@@ -327,11 +330,30 @@ class RegistroDiarioControllerTest {
     }
 
     /*
-     * /consolidado/pdf: solo se comprueba el alcance (sucursal consultada y
-     * que no hay 403). La generación del PDF falla aparte, también antes de
-     * este cambio: el Context manual no lleva "etiquetas", que solo pone
-     * EtiquetaControllerAdvice en las vistas.
+     * /consolidado/pdf arma su propio Context de Thymeleaf, que no pasa por
+     * EtiquetaControllerAdvice. Los process() de TemplateEngine son final y
+     * no se pueden espiar, así que se comprueba en el HTML que recibe el
+     * generador de PDF: solo sale el texto de las etiquetas si el Context
+     * las lleva.
      */
+
+    @Test
+    void consolidadoPdf_elContextLlevaLasEtiquetas() throws Exception {
+        when(etiquetaService.getTodas()).thenReturn(Map.of(
+                "rrhh.personal.grupo1", "Grupo Uno Prueba",
+                "rrhh.personal.grupo2", "Grupo Dos Prueba",
+                "rrhh.personal.nivel", "Nivel Prueba",
+                "rrhh.personal.departamento", "Departamento Prueba"));
+
+        mockMvc.perform(get("/asistencia/consolidado/pdf").with(user(actor(SYS, ID_N2)))
+                        .param("fecha", HOY.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"));
+
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(pdfGeneratorService).convertirHtmlAPdf(html.capture());
+        assertThat(html.getValue()).contains("GRUPO UNO PRUEBA", "GRUPO DOS PRUEBA");
+    }
 
     @Test
     void consolidadoPdf_adminDeOtraSucursalSoloVeLaSuya() throws Exception {
