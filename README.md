@@ -115,6 +115,8 @@ obliga a cambiar la contraseña en el primer login (ver
 El resto del personal no tiene usuario: lo registra el `ADMIN_DPTO` de su
 departamento.
 
+Para probar el aislamiento por sucursal, `db/seed_demo02.sql` (solo pruebas; correrlo después de `seed_demo.sql`) agrega una segunda sucursal `DEMO02` con los departamentos `Sur1` y `Sur2`, 8 trabajadores (`310000001` a `310000008`) y los usuarios `310000001` `ADMIN_SYS`, `310000002` `ADMIN_APP`, `310000003` `ADMIN_DPTO` de Sur1 y `310000004` `ADMIN_DPTO` de Sur2, con la misma contraseña de demostración.
+
 > **Notas:** (1) La aplicación reconoce la ocurrencia "Asistió" por su
 > código `ASI` (no por su id), y toma como grupo 1 el tipo de personal
 > con id 1 y como grupo 2 el de id 2; `db/init-schema.sql` los crea así.
