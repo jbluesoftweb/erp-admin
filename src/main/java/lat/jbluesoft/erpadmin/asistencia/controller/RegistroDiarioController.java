@@ -771,7 +771,7 @@ public class RegistroDiarioController {
         boolean esAdminSys = userDetails.hasRole("ADMIN_SYS");
         if (!esAdminSys && !fecha.equals(LocalDate.now())) {
             redirectAttributes.addFlashAttribute("error",
-                    "Como Admin App, solo puedes eliminar el registro del día de hoy. "
+                    "Como administrador de la aplicación, solo puedes eliminar el registro del día de hoy. "
                     + "Para eliminar registros de fechas anteriores, contacta a Sistemas (ADMIN_SYS).");
             return "redirect:/asistencia/admin?idDepartamento=" + idDepartamento +
                     "&fecha=" + fecha;

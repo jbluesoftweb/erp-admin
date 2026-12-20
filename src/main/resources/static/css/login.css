@@ -131,6 +131,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .jb-btn.loading .jb-spinner { display: inline-block; }
 @keyframes jb-spin { to { transform: rotate(360deg); } }
 
+.jb-help {
+  color: var(--jb-text-2);
+  font-size: .8em;
+  line-height: 1.4;
+  text-align: center;
+  margin: 1.25em 0 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .jb-btn, .jb-input { transition: none; }
   .jb-btn:hover { transform: none; }

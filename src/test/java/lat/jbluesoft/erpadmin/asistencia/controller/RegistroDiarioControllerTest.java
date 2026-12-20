@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -208,7 +209,8 @@ class RegistroDiarioControllerTest {
     void adminEliminar_adminAppNoBorraUnRegistroQueNoEsDeHoy() throws Exception {
         mockMvc.perform(adminEliminar(APP, ID_N1, ID_N2, AYER))
                 .andExpect(redirectedUrl("/asistencia/admin?idDepartamento=" + ID_N2 + "&fecha=" + AYER))
-                .andExpect(flash().attributeExists("error"));
+                .andExpect(flash().attribute("error", startsWith(
+                        "Como administrador de la aplicación, solo puedes eliminar el registro del día de hoy. ")));
 
         verify(registroDiarioService, never()).eliminarRegistroPorDepartamentoYFecha(any(), any());
     }

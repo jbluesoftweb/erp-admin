@@ -53,6 +53,14 @@ class LoginTest {
     }
 
     @Test
+    void login_muestraAyudaGenericaBajoElBoton() throws Exception {
+        mockMvc.perform(get("/login"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(
+                        "<p class=\"jb-help\">¿Problemas para ingresar? Contacta al administrador de tu sucursal.</p>")));
+    }
+
+    @Test
     void login_conError_muestraMensajeDeCredenciales() throws Exception {
         mockMvc.perform(get("/login").param("error", "true"))
                 .andExpect(status().isOk())

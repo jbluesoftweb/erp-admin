@@ -82,6 +82,31 @@ class HomeControllerTest {
                         containsString("<div class=\"dashboard-card-title\">Ver Registros</div>"))));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN_DPTO", "ADMIN_APP", "ADMIN_SYS"})
+    void dashboard_noMuestraInformacionDelSistemaEscritaAMano(String codigoRol) throws Exception {
+        String html = renderDashboard(codigoRol);
+
+        assertThat(html).doesNotContain("Información del Sistema", "PostgreSQL", "Spring Boot", "Hibernate");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN_DPTO", "ADMIN_APP", "ADMIN_SYS"})
+    void dashboard_pieSinVersion(String codigoRol) throws Exception {
+        String html = renderDashboard(codigoRol);
+
+        assertThat(html).contains("© 2026 erpadmin · JBlueSoft");
+        assertThat(html).doesNotContain("v1.0.0");
+    }
+
+    @Test
+    void dashboard_tarjetaConsolidado_noUsaElNombreAdminApp() throws Exception {
+        String html = renderDashboard("ADMIN_APP");
+
+        assertThat(html).contains("Vista consolidada de la sucursal");
+        assertThat(html).doesNotContain("Admin App");
+    }
+
     // ===== Menú lateral por rol (se busca por títulos de grupo y textos de opción,
     // no por enlaces, que también aparecen en las tarjetas del dashboard) =====
 
